@@ -298,8 +298,8 @@ const S2Editor = (() => {
   async function importImage(file) {
     let bmp;
     try { bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
-    catch (e) { alert('Image illisible : ' + file.name); return; }
-    if (bmp.width > 2048 || bmp.height > 2048) { alert('Image trop grande (2048 × 2048 maximum).'); return; }
+    catch (e) { flash('Image illisible : ' + file.name); return; }
+    if (bmp.width > 2048 || bmp.height > 2048) { flash('Image trop grande (2048 × 2048 maximum).'); return; }
     pushHistory();
     const c = new OffscreenCanvas(bmp.width, bmp.height);
     const ctx = c.getContext('2d');
@@ -335,10 +335,33 @@ const S2Editor = (() => {
 
   function close(force) {
     if (!st) return;
-    if (!force && st.dirty && !confirm('Fermer sans enregistrer les modifications ?')) return;
+    // Unsaved changes: the first click asks, a second click within 4 s closes (no blocking dialog)
+    if (!force && st.dirty && !st.confirmClose) {
+      st.confirmClose = true;
+      $('ed-cancel').textContent = 'Fermer sans enregistrer ?';
+      $('ed-cancel').classList.add('danger');
+      clearTimeout(st.confirmTimer);
+      st.confirmTimer = setTimeout(resetClose, 4000);
+      return;
+    }
+    resetClose();
     $('editor').hidden = true;
     document.removeEventListener('keydown', onKey, true);
     st = null;
+  }
+
+  function resetClose() {
+    if (st) { st.confirmClose = false; clearTimeout(st.confirmTimer); }
+    $('ed-cancel').textContent = 'Fermer';
+    $('ed-cancel').classList.remove('danger');
+  }
+
+  /** Short message in the editor header */
+  function flash(msg) {
+    const el = $('ed-msg');
+    el.textContent = msg;
+    clearTimeout(flash.timer);
+    flash.timer = setTimeout(() => { el.textContent = ''; }, 5000);
   }
 
   function onKey(ev) {
@@ -437,6 +460,7 @@ const S2Editor = (() => {
         undo: [], redo: [], dirty: false, tool: 'pencil', size: +$('ed-size').value || 1, zoom: 4,
         src: document.createElement('canvas'), snapCache: new Map(), drag: null,
       };
+      resetClose();
       $('ed-title').textContent = opts.title;
       $('ed-type').textContent = {
         bitmap_player: 'Image avec couleur du joueur', bitmap_shadow: 'Ombre', bitmap_rle: 'Image (RLE)', bitmap: 'Image',

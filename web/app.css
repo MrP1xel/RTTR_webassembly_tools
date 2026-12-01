@@ -128,3 +128,5 @@ pre.text{background:var(--panel2);border:1px solid var(--line);border-radius:6px
   .ed-tools{grid-template-columns:repeat(4,40px)}
   .ed-right{border-left:0;border-top:1px solid var(--line);max-height:30vh}
 }
+.err{color:var(--err)}
+button.danger{border-color:var(--err)!important;color:var(--err)}

@@ -21,6 +21,7 @@
     <div class="row center">
       <label class="btn primary" for="pick-dir">Choisir le dossier…<input id="pick-dir" type="file" webkitdirectory directory multiple></label>
       <label class="btn" for="pick-files">Choisir des fichiers…<input id="pick-files" type="file" multiple></label>
+      <button id="demo" hidden>Essayer avec des fichiers d'exemple</button>
     </div>
     <div id="status" role="status">Chargement de l'extracteur…</div>
   </section>
@@ -101,6 +102,7 @@
       <div><h2 id="ed-title"></h2><span id="ed-type" class="small"></span></div>
       <span id="ed-info" class="small"></span>
       <span id="ed-pos" class="small"></span>
+      <span id="ed-msg" class="small err" role="status"></span>
     </div>
     <div class="ed-body">
       <div class="ed-left">

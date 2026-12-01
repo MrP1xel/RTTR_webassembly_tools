@@ -566,8 +566,16 @@
     if (!recs.length) { g.innerHTML = '<p class="empty">Aucune image modifiée.</p>'; return; }
     const top = document.createElement('div'); top.className = 'row';
     const clear = document.createElement('button'); clear.textContent = 'Annuler toutes les modifications';
+    let armed = false;
     clear.addEventListener('click', async () => {
-      if (!confirm('Supprimer les ' + recs.length + ' modifications ? Cette action est définitive.')) return;
+      // No blocking dialog: the first click asks, the second one confirms
+      if (!armed) {
+        armed = true;
+        clear.textContent = 'Confirmer : supprimer les ' + recs.length + ' modifications';
+        clear.classList.add('danger');
+        setTimeout(() => { armed = false; clear.textContent = 'Annuler toutes les modifications'; clear.classList.remove('danger'); }, 5000);
+        return;
+      }
       await EditStore.clear(); updateEditsLink(); showEdits();
     });
     top.appendChild(clear);
@@ -849,6 +857,62 @@
       + ' Copiez le dossier LSTS dans le dossier utilisateur de RTTR (voir LISEZMOI.txt).';
   });
 
+  // Optional sample files published next to the page (demo/manifest.json: {note, files: [path | {path, base64}]})
+  async function setupDemo() {
+    let manifest;
+    try {
+      const res = await fetch('demo/manifest.json', { cache: 'no-store' });
+      if (!res.ok) return;
+      manifest = await res.json();
+    } catch (e) { return; }
+    const btn = $('demo');
+    btn.hidden = false;
+    btn.title = manifest.note || '';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        // Each file: a path next to the manifest, or {path, base64} with its content inline
+        const list = await Promise.all(manifest.files.map(async f => {
+          if (typeof f === 'object') {
+            const bin = atob(f.base64), bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return { file: new File([bytes], baseOf(f.path)), rel: f.path };
+          }
+          const res = await fetch('demo/' + f);
+          if (!res.ok) throw new Error(f + ' : HTTP ' + res.status);
+          return { file: new File([await res.blob()], baseOf(f)), rel: f };
+        }));
+        setFiles(list);
+        if (manifest.note) setStatus(statusEl.textContent + '\n' + manifest.note);
+        const first = entries.find(e => e.category === 'characters') || entries[0];
+        if (first) preview(first);
+      } catch (e) {
+        setStatus('Fichiers d\'exemple indisponibles : ' + e.message, true);
+      } finally { btn.disabled = false; }
+    });
+  }
+
+  // Inside a claude.ai artifact, pages cannot download directly: route every download link through the
+  // platform's "downloads" capability (outside an artifact, window.claude does not exist and links work as usual)
+  let platformDownloads = null;
+  if (window.claude && window.claude.use) {
+    window.claude.use('downloads').then(d => { platformDownloads = d; }, () => {});
+    document.addEventListener('click', async ev => {
+      const a = ev.target.closest && ev.target.closest('a[download]');
+      if (!a || !platformDownloads) return;
+      ev.preventDefault();
+      try {
+        const blob = await (await fetch(a.href)).blob();
+        await platformDownloads.save({ filename: a.download || 'fichier', data: blob });
+      } catch (e) {
+        if (e && e.code === 'declined') return;
+        const msg = e && e.code === 'rejected_extension' ? 'Ce type de fichier ne peut pas être enregistré depuis cette page (' + a.download + ').'
+          : 'Enregistrement impossible : ' + ((e && (e.message || e.code)) || e);
+        if (!$('batch').hidden) $('batch-text').textContent = msg; else setStatus(msg, true);
+      }
+    }, true);
+  }
+
   // Test hook for automated checks
   window.s2x = { setFiles, get entries() { return entries; }, request, EditStore, decodePng, encodePng };
 
@@ -856,5 +920,6 @@
   else {
     EditStore.load().then(updateEditsLink);
     startWorkers();
+    setupDemo();
   }
 })();
