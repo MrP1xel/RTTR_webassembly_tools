@@ -67,7 +67,7 @@ if(EMSCRIPTEN)
         -sINITIAL_MEMORY=64MB
         -sINVOKE_RUN=0
         -sEXIT_RUNTIME=0
-        -sEXPORTED_FUNCTIONS=_s2x_extract,_s2x_log,_s2x_version
+        -sEXPORTED_FUNCTIONS=_s2x_extract,_s2x_overrides,_s2x_log,_s2x_version
         -sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString
         "--embed-file=${_pal}@/pal5.act"
     )

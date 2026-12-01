@@ -3,45 +3,78 @@
 Outils web pour les fichiers de *The Settlers II*, compagnons de
 [RTTR_webassembly](https://github.com/MrP1xel/RTTR_webassembly) (Return to the Roots dans le navigateur).
 
-## Extracteur d'assets
+## Atelier d'assets
 
-Une page web qui convertit les fichiers originaux de Settlers II dans des formats courants : PNG, WAV, MIDI,
-texte, JSON. Tout se passe dans le navigateur, en **WebAssembly** : les fichiers ne sont envoyés nulle part.
+Une page web pour extraire, classer et retoucher les images de *The Settlers II*, puis les utiliser dans
+Return to the Roots. Tout se passe dans le navigateur, en **WebAssembly** : les fichiers ne sont envoyés nulle part.
 
 > Ce dépôt ne contient aucun fichier du jeu. Il faut une installation de **The Settlers II Gold Edition**
 > (en vente sur GOG.com et l'Ubisoft Store).
 
-Le décodage utilise **libsiedler2**, la bibliothèque de Return to the Roots qui lit les formats S2. C'est le
-même code que celui du jeu, compilé avec Emscripten (`extractor/s2extract.cpp`).
+Le décodage et la reconversion utilisent **libsiedler2**, la bibliothèque de Return to the Roots qui lit et
+écrit les formats S2. C'est le même code que celui du jeu, compilé avec Emscripten (`extractor/s2extract.cpp`).
 
-### Utilisation
+### 1. Extraire et classer
 
-1. Choisissez le dossier d'installation (celui qui contient `DATA` et `GFX`), ou quelques fichiers. Vous pouvez
-   aussi les glisser sur la page. Les noms en minuscules (version GOG) sont acceptés.
-2. Cliquez sur un fichier pour voir son contenu : galerie d'images (zoom, point d'origine), sons à écouter,
-   textes.
-3. **Extraire la sélection (.zip)**, ou **Extraire dans un dossier…** (Chrome/Edge : écrit directement sur le
-   disque, utile pour l'installation complète).
+Choisissez le dossier d'installation (celui qui contient `DATA` et `GFX`), ou glissez-le sur la page. Les fichiers
+sont rangés par catégorie :
 
-Plusieurs workers travaillent en parallèle.
+| Catégorie | Fichiers du jeu |
+|---|---|
+| Personnages | `CARRIER.BOB` (porteurs), `JOBS.BOB` (ouvriers), `ROM_BOBS.LST` (soldats, animaux, ânes), `BOAT.LST` |
+| Bâtiments | `MBOB/AFR_Z`, `JAP_Z`, `ROM_Z`, `VIK_Z` (par peuple), `MIS*BOBS.LST` (missions) |
+| Paysage et décors | `MAP_0_Z` / `MAP_1_Z` / `MAP_2_Z` (arbres, pierres, champs…), textures du terrain |
+| Interface | `IO.DAT`, `RESOURCE.DAT`, icônes des bâtiments, éditeur |
+| Illustrations | écrans `GFX/PICS` |
+| Sons et musiques, Cartes, Textes, Palettes, Autres | le reste |
 
-### Ce qui est converti
+Cliquez sur un fichier pour voir son contenu. Chaque image a un bouton **⬇ PNG** pour l'enregistrer seule, et un
+bouton **✎** pour la modifier.
+
+**Pack de la sélection (.zip)** (ou **Dans un dossier…** avec Chrome/Edge) extrait tous les fichiers cochés :
+`<Catégorie>/<fichier du jeu>/0042.png`… avec un `info.json` par dossier et un `pack.json` à la racine.
 
 | Fichiers S2 | Résultat |
 |---|---|
-| `.LST`, `.BOB`, `.IDX`+`.DAT` (sprites, interface, bâtiments, personnages) | Un PNG RGBA par image + `info.json` (taille, point d'origine `nx`/`ny`, type). Couleur joueur : couleurs de la palette ; option *Masques couleur joueur* : `*.player.png` en plus. Ombres : noir translucide (option *Ombres brutes* pour les couleurs d'origine). `.BOB` : `links.txt` (liens corps / tête) |
-| Polices (dans les `.LST`) | Un dossier `*.font/` avec un PNG par caractère |
-| `.LBM`, `.BMP` (écrans, textures) | PNG avec la palette du fichier |
-| `.BBM`, `.ACT` (palettes) | Nuancier PNG 16×16, `.act` (Photoshop) et liste texte |
-| Sons (`SOUND.LST`…) | `.wav` |
-| Musiques (`SNG_*.DAT`, XMIDI) | `.mid` (MIDI standard) + `.xmi` d'origine |
-| `.ENG`, `.GER` (textes) | `.txt` en UTF-8 |
-| `.SWD`, `.WLD` (cartes) | `header.json` (nom, auteur, taille, QG), chaque couche en `.bin` brut et en PNG (altitude, terrains, objets, ressources…) |
+| `.LST`, `.BOB`, `.IDX`+`.DAT` (sprites) | Un PNG RGBA par image + `info.json` (taille, point d'origine `nx`/`ny`, type). Option *Masques couleur joueur* : `*.player.png` en plus. Ombres : noir translucide (option *Ombres brutes*). `.BOB` : `links.txt` |
+| Polices (dans les `.LST`) | Un PNG par caractère |
+| `.LBM`, `.BMP` | PNG (+ palette propre en `.act`) |
+| `.BBM`, `.ACT` (palettes) | Nuancier PNG, `.act` et liste texte |
+| Sons, musiques | `.wav`, `.mid` (+ `.xmi`) |
+| Textes, cartes | `.txt` UTF-8 ; `header.json` et couches en PNG et `.bin` |
 
-Chaque fichier donne un dossier du même nom dans l'archive : `DATA/BOBS/CARRIER.BOB/0000.png`…
+### 2. Retoucher
 
-Les images sans palette propre utilisent `GFX/PALETTE/PAL5.BBM` s'il fait partie de la sélection (sinon une copie
-intégrée de PAL5). Une autre palette (`PAL6`, `PAL7`…) peut être choisie dans la liste.
+- **Dans le navigateur** : le bouton ✎ ouvre l'éditeur. Outils : crayon, gomme, remplissage, pipette, ligne,
+  rectangle, point d'origine ; taille du pinceau, miroirs, zoom, grille, annuler/rétablir, redimensionner, importer
+  un PNG. Les couleurs sont celles de la palette du jeu (plus les 4 teintes de la couleur du joueur pour les
+  personnages et bâtiments), pour que l'image revienne au format du jeu sans perte. Les modifications sont
+  gardées dans le navigateur (liste **Images modifiées**).
+- **Avec un autre logiciel** : retouchez les PNG du pack, puis **Importer un pack retouché…**. L'outil compare
+  chaque image à l'original (empreinte dans `pack.json`) et ne garde que celles qui ont changé. Les couleurs hors
+  palette sont remplacées par la plus proche. Le point d'origine se change dans `pack.json` (`nx`, `ny`).
+
+### 3. Exporter pour le jeu
+
+**Exporter pour le jeu** convertit les images modifiées au format d'origine (image avec couleur du joueur, RLE,
+ombre…) et produit `rttr-pack-images.zip` :
+
+```
+LSTS/ROM_BOBS.LST/2.player.nx9.ny0.bmp
+LSTS/ROM_Z.LST/4.shadow.nx52.ny61.bmp
+LISEZMOI.txt
+```
+
+C'est le format des remplacements de Return to the Roots (celui de son outil `lstpacker`) : RTTR charge les
+images de `<données utilisateur>/LSTS/<FICHIER>/` à la place des originales, sans toucher aux fichiers du jeu.
+
+- **RTTR installé** : copiez le dossier `LSTS` dans le dossier des données utilisateur (celui qui contient
+  `CONFIG.INI`) : `%USERPROFILE%\Saved Games\Return To The Roots` sous Windows, `~/.s25rttr` sous Linux,
+  `~/Library/Application Support/Return To The Roots` sous macOS.
+- **Version navigateur** ([RTTR_webassembly](https://github.com/MrP1xel/RTTR_webassembly)) : bouton
+  **Installer un pack d'images** sur la page du jeu.
+
+Supprimez le dossier `LSTS` (ou **Retirer le pack**) pour revenir aux images d'origine.
 
 ---
 
@@ -86,7 +119,9 @@ Autres versions des bibliothèques : `LIBSIEDLER2_REF=master LIBUTIL_REF=master 
 
 | Fichier | Contenu |
 |---|---|
-| `index.html`, `worker.js` | La page et son worker |
+| `index.html`, `app.js`, `app.css` | La page |
+| `editor.js`, `categories.js`, `zip.js`, `store.js` | Éditeur, classement, lecture/écriture .zip, stockage des modifications |
+| `worker.js` | Worker qui exécute le module WebAssembly |
 | `s2extract.js`, `s2extract.wasm` | L'extracteur (~400 Ko) |
 | `VERSION.txt` | Versions compilées |
 
@@ -102,6 +137,8 @@ sudo apt install libboost-filesystem-dev libboost-iostreams-dev libboost-nowide-
 cmake -S extractor -B work/build-native -G Ninja -DRTTR_LIBS_DIR="$PWD/work/libs"
 cmake --build work/build-native
 work/build-native/s2extract DATA/BOBS/CARRIER.BOB sortie/ [palette.bbm]
+# Remplacements pour RTTR : une ligne par image « item<TAB>largeur<TAB>hauteur<TAB>nx<TAB>ny<TAB>fichier.rgba »
+work/build-native/s2extract --overrides DATA/BOBS/CARRIER.BOB images.txt LSTS/CARRIER.BOB [palette.bbm]
 ```
 
 ## Automatisation (GitHub Actions)
@@ -118,10 +155,13 @@ work/build-native/s2extract DATA/BOBS/CARRIER.BOB sortie/ [palette.bbm]
 
 ```
 build.sh                  Compilation complète → dist/
-extractor/s2extract.cpp   Extracteur (C++ / libsiedler2), API appelée depuis JavaScript
+extractor/s2extract.cpp   Extraction et reconversion au format du jeu (C++ / libsiedler2), appelées depuis JavaScript
 extractor/CMakeLists.txt  Compilation WebAssembly (ou native pour les tests)
 extractor/emscripten_stubs.cpp  Remplace une fonction de libutil sans équivalent dans le navigateur
-web/index.html            Page de l'outil
+web/index.html, app.js    Page de l'outil (app.css : styles)
+web/categories.js         Classement des fichiers du jeu par catégorie
+web/editor.js             Éditeur d'images
+web/zip.js, store.js      Lecture/écriture .zip, modifications gardées dans le navigateur (IndexedDB)
 web/worker.js             Worker qui exécute le module WebAssembly
 .github/workflows/        Compilation automatique et publication GitHub Pages optionnelle
 ```

@@ -11,6 +11,11 @@
 //   int s2x_extract(const char* inFile, const char* outDir, const char* paletteFile, int flags)
 //       Extracts inFile into outDir (created). paletteFile: BBM/ACT/LBM palette used for paletted images
 //       ("" = built-in PAL5). Returns the number of files written, or a negative value on failure.
+//   int s2x_overrides(const char* inFile, const char* paletteFile, const char* jobsFile, const char* outDir)
+//       Converts edited images back to the original item types and writes them as RTTR override files
+//       (<index>.<type>.nx<X>.ny<Y>.bmp, the format of lstpacker) into outDir. jobsFile lists one image per line:
+//       itemPath<TAB>width<TAB>height<TAB>nx<TAB>ny<TAB>rgbaFile (itemPath: "42", or "0/42" inside a BOB or font).
+//       Returns the number of files written, or a negative value on failure.
 //   const char* s2x_log()   Messages of the last call (warnings, errors)
 //   const char* s2x_version()
 
@@ -31,7 +36,9 @@
 #include "libsiedler2/ArchivItem_Sound_Wave.h"
 #include "libsiedler2/ArchivItem_Sound_XMidi.h"
 #include "libsiedler2/ArchivItem_Text.h"
+#include "libsiedler2/ArchivItem_Bitmap.h"
 #include "libsiedler2/ColorBGRA.h"
+#include "libsiedler2/IAllocator.h"
 #include "libsiedler2/ErrorCodes.h"
 #include "libsiedler2/MIDI_Track.h"
 #include "libsiedler2/libsiedler2.h"
@@ -46,6 +53,7 @@
 #include <cstdio>
 #include <exception>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -441,6 +449,25 @@ private:
         }
         e.file = stem + ".png";
         writePNG(dir / e.file, w, h, 4, rgba.data());
+        // Hash of the pixels: lets the page find the images that were changed in an edited pack
+        char crcBuf[16];
+        std::snprintf(crcBuf, sizeof(crcBuf), "%08x",
+                      static_cast<unsigned>(crc32(0, rgba.data(), static_cast<uInt>(rgba.size()))));
+        e.extra += std::string(",\"crc\":\"") + crcBuf + "\"";
+        // Images with their own palette (LBM screens, textures): give it to the editor
+        if(bmp.getPalette() && *bmp.getPalette() != palette_)
+        {
+            std::vector<uint8_t> act(768);
+            for(unsigned i = 0; i < 256; ++i)
+            {
+                const ColorRGB c = bmp.getPalette()->get(static_cast<uint8_t>(i));
+                act[i * 3] = c.r;
+                act[i * 3 + 1] = c.g;
+                act[i * 3 + 2] = c.b;
+            }
+            writeFile(dir / (stem + ".palette.act"), act.data(), act.size());
+            e.extra += ",\"palette\":\"" + jsonEscape(stem + ".palette.act") + "\"";
+        }
 
         if(player && (extractFlags & FLAG_PLAYER_MASK))
         {
@@ -649,6 +676,173 @@ private:
     }
 };
 
+// ---------------------------------------------------------------------------------------------------------------
+// Overrides: edited RGBA images -> original item types -> BMP files that RTTR loads from <userdata>/LSTS/<FILE>/
+
+/// Map RGBA pixels to palette indices for a bitmap of the given type
+std::vector<uint8_t> quantize(const std::vector<uint8_t>& rgba, const ArchivItem_Palette& pal, BobType type)
+{
+    const uint8_t transparent = pal.hasTransparency() ? pal.getTransparentIdx() : ArchivItem_Palette::DEFAULT_TRANSPARENT_IDX;
+    constexpr unsigned plStart = 128, plEnd = plStart + ArchivItem_Bitmap_Player::numPlayerClrs;
+    std::map<uint32_t, uint8_t> exact; // first index of each color, player colors first for player bitmaps
+    auto key = [](ColorRGB c) { return (uint32_t(c.r) << 16) | (uint32_t(c.g) << 8) | c.b; };
+    // TRANSPARENT_COLOR marks transparency in the BMP files RTTR reads: never use it for a visible pixel
+    const auto usable = [&](unsigned i) { return i != transparent && pal.get(static_cast<uint8_t>(i)) != TRANSPARENT_COLOR; };
+    if(type == BobType::BitmapPlayer)
+        for(unsigned i = plStart; i < plEnd; ++i)
+            if(usable(i))
+                exact.emplace(key(pal.get(static_cast<uint8_t>(i))), static_cast<uint8_t>(i));
+    for(unsigned i = 0; i < 256; ++i)
+        if(usable(i))
+            exact.emplace(key(pal.get(static_cast<uint8_t>(i))), static_cast<uint8_t>(i));
+
+    std::map<uint32_t, uint8_t> nearestCache;
+    auto nearest = [&](uint32_t k) {
+        const auto it = nearestCache.find(k);
+        if(it != nearestCache.end())
+            return it->second;
+        const int r = (k >> 16) & 0xFF, g = (k >> 8) & 0xFF, b = k & 0xFF;
+        int best = -1;
+        long bestDist = 0;
+        for(unsigned i = 0; i < 256; ++i)
+        {
+            // Never pick the transparent color, and only pick player colors for player bitmaps
+            if(!usable(i) || (type != BobType::BitmapPlayer && i >= plStart && i < plEnd))
+                continue;
+            const ColorRGB c = pal.get(static_cast<uint8_t>(i));
+            const long d = long(c.r - r) * (c.r - r) + long(c.g - g) * (c.g - g) + long(c.b - b) * (c.b - b);
+            if(best < 0 || d < bestDist)
+            {
+                best = static_cast<int>(i);
+                bestDist = d;
+            }
+        }
+        return nearestCache[k] = static_cast<uint8_t>(best);
+    };
+
+    std::vector<uint8_t> out(rgba.size() / 4);
+    for(size_t i = 0; i < out.size(); ++i)
+    {
+        const uint8_t* p = &rgba[i * 4];
+        if(p[3] < 128)
+            out[i] = transparent;
+        else if(type == BobType::BitmapShadow)
+            out[i] = nearest(0); // Shadows only tell where the shadow is: use the darkest color
+        else
+        {
+            const uint32_t k = (uint32_t(p[0]) << 16) | (uint32_t(p[1]) << 8) | p[2];
+            const auto it = exact.find(k);
+            out[i] = it != exact.end() ? it->second : nearest(k);
+        }
+    }
+    return out;
+}
+
+const char* overrideTypeSuffix(BobType t)
+{
+    switch(t)
+    {
+        case BobType::BitmapPlayer: return ".player";
+        case BobType::BitmapRLE: return ".rle";
+        case BobType::BitmapShadow: return ".shadow";
+        default: return "";
+    }
+}
+
+bool readFileBytes(const std::string& path, std::vector<uint8_t>& data)
+{
+    std::ifstream f(path, std::ios::binary);
+    if(!f)
+        return false;
+    data.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    return true;
+}
+
+/// Create one override file. Returns true on success.
+bool writeOverride(const Archiv& archive, bool isBobFile, const std::string& itemPath, unsigned w, unsigned h, int nx,
+                   int ny, const std::vector<uint8_t>& rgba, const ArchivItem_Palette& defaultPal, const bfs::path& outDir)
+{
+    // Resolve the item: "i" or "i/k" (k inside the BOB or font at index i)
+    std::vector<unsigned> idx;
+    {
+        std::istringstream ss(itemPath);
+        std::string part;
+        while(std::getline(ss, part, '/'))
+            idx.push_back(static_cast<unsigned>(std::stoul(part)));
+    }
+    if(idx.empty() || idx.size() > 2)
+    {
+        logStream << itemPath << ": invalid item path\n";
+        return false;
+    }
+    const ArchivItem* item = archive[idx[0]];
+    bfs::path dir = outDir;
+    if(idx.size() == 2)
+    {
+        const auto* sub = dynamic_cast<const Archiv*>(item);
+        if(!sub)
+        {
+            logStream << itemPath << ": not an archive\n";
+            return false;
+        }
+        if(item->getBobType() == BobType::Font)
+        {
+            const auto& font = dynamic_cast<const ArchivItem_Font&>(*item);
+            dir /= std::to_string(idx[0]) + ".dx" + std::to_string(font.getDx()) + ".dy" + std::to_string(font.getDy())
+                   + (font.isUnicode ? ".fonx" : ".fon");
+        } else if(!(item->getBobType() == BobType::Bob && isBobFile && idx[0] == 0))
+        {
+            logStream << itemPath << ": this kind of nested item cannot be overridden\n";
+            return false;
+        }
+        item = (*sub)[idx[1]];
+    }
+    const auto* orig = dynamic_cast<const ArchivItem_BitmapBase*>(item);
+    if(!orig)
+    {
+        logStream << itemPath << ": not an image\n";
+        return false;
+    }
+    if(w == 0 || h == 0 || w > 4096 || h > 4096 || rgba.size() != size_t(w) * h * 4)
+    {
+        logStream << itemPath << ": invalid image size\n";
+        return false;
+    }
+    const BobType type = orig->getBobType();
+    const ArchivItem_Palette& pal = orig->getPalette() ? *orig->getPalette() : defaultPal;
+    const std::vector<uint8_t> indices = quantize(rgba, pal, type);
+
+    std::unique_ptr<ArchivItem_BitmapBase> bmp = getAllocator().create<ArchivItem_BitmapBase>(type);
+    int ec = ErrorCode::UNSUPPORTED_FORMAT;
+    if(auto* pl = dynamic_cast<ArchivItem_Bitmap_Player*>(bmp.get()))
+        ec = pl->create(static_cast<uint16_t>(w), static_cast<uint16_t>(h), indices.data(), static_cast<uint16_t>(w),
+                        static_cast<uint16_t>(h), TextureFormat::Paletted, &pal, 128);
+    else if(auto* b = dynamic_cast<baseArchivItem_Bitmap*>(bmp.get()))
+        ec = b->create(static_cast<uint16_t>(w), static_cast<uint16_t>(h), indices.data(), static_cast<uint16_t>(w),
+                       static_cast<uint16_t>(h), TextureFormat::Paletted, &pal);
+    if(ec != 0)
+    {
+        logStream << itemPath << ": " << getErrorString(ec) << "\n";
+        return false;
+    }
+    bmp->setNx(static_cast<int16_t>(nx));
+    bmp->setNy(static_cast<int16_t>(ny));
+
+    bfs::create_directories(dir);
+    const bfs::path file = dir / (std::to_string(idx.back()) + overrideTypeSuffix(type) + ".nx" + std::to_string(nx)
+                                  + ".ny" + std::to_string(ny) + ".bmp");
+    Archiv items;
+    items.push(std::move(bmp));
+    ec = write(file, items, &pal);
+    if(ec != 0)
+    {
+        logStream << itemPath << ": cannot write " << file.string() << ": " << getErrorString(ec) << "\n";
+        return false;
+    }
+    ++numWritten;
+    return true;
+}
+
 std::unique_ptr<ArchivItem_Palette> loadPalette(const std::string& path)
 {
     Archiv archive;
@@ -678,6 +872,7 @@ std::unique_ptr<ArchivItem_Palette> loadPalette(const std::string& path)
 
 extern "C" {
 int s2x_extract(const char* inFile, const char* outDir, const char* paletteFile, int flags);
+int s2x_overrides(const char* inFile, const char* paletteFile, const char* jobsFile, const char* outDir);
 const char* s2x_log();
 const char* s2x_version();
 
@@ -716,6 +911,68 @@ EMSCRIPTEN_KEEPALIVE int s2x_extract(const char* inFile, const char* outDir, con
     return result;
 }
 
+EMSCRIPTEN_KEEPALIVE int s2x_overrides(const char* inFile, const char* paletteFile, const char* jobsFile, const char* outDir)
+{
+    logStream.str("");
+    logStream.clear();
+    numWritten = 0;
+    int result;
+    try
+    {
+        const auto palette = loadPalette(paletteFile ? paletteFile : "");
+        Archiv archive;
+        const int err = palette ? load(inFile, archive, palette.get()) : ErrorCode::PALETTE_MISSING;
+        if(err != 0)
+        {
+            logStream << "Cannot read " << inFile << ": " << getErrorString(err) << "\n";
+            result = -2;
+        } else
+        {
+            std::string ext = bfs::path(inFile).extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+            std::ifstream jobs(jobsFile);
+            std::string line;
+            int failed = 0;
+            while(std::getline(jobs, line))
+            {
+                if(line.empty())
+                    continue;
+                std::istringstream ls(line);
+                std::string itemPath, rgbaFile;
+                unsigned w = 0, h = 0;
+                int nx = 0, ny = 0;
+                std::getline(ls, itemPath, '\t');
+                ls >> w >> h >> nx >> ny;
+                ls.ignore(1);
+                std::getline(ls, rgbaFile);
+                std::vector<uint8_t> rgba;
+                if(!readFileBytes(rgbaFile, rgba))
+                {
+                    logStream << itemPath << ": missing pixels\n";
+                    ++failed;
+                    continue;
+                }
+                try
+                {
+                    if(!writeOverride(archive, ext == ".bob", itemPath, w, h, nx, ny, rgba, *palette, outDir))
+                        ++failed;
+                } catch(const std::exception& ex)
+                {
+                    logStream << itemPath << ": " << ex.what() << "\n";
+                    ++failed;
+                }
+            }
+            result = failed && !numWritten ? -4 : numWritten;
+        }
+    } catch(const std::exception& ex)
+    {
+        logStream << "Error: " << ex.what() << "\n";
+        result = -3;
+    }
+    lastLog = logStream.str();
+    return result;
+}
+
 EMSCRIPTEN_KEEPALIVE const char* s2x_log()
 {
     return lastLog.c_str();
@@ -723,7 +980,7 @@ EMSCRIPTEN_KEEPALIVE const char* s2x_log()
 
 EMSCRIPTEN_KEEPALIVE const char* s2x_version()
 {
-    return "s2extract 1.0 (libsiedler2)";
+    return "s2extract 1.1 (libsiedler2)";
 }
 }
 
@@ -731,9 +988,17 @@ EMSCRIPTEN_KEEPALIVE const char* s2x_version()
 // Native command line for testing: s2extract <file> <outDir> [palette]
 int main(int argc, char** argv)
 {
+    if(argc >= 5 && std::string(argv[1]) == "--overrides")
+    {
+        // s2extract --overrides <file> <jobsFile> <outDir> [palette]
+        const int n = s2x_overrides(argv[2], argc > 5 ? argv[5] : "", argv[3], argv[4]);
+        std::fputs(s2x_log(), stderr);
+        std::printf("%d files written\n", n);
+        return n < 0 ? 1 : 0;
+    }
     if(argc < 3)
     {
-        std::fprintf(stderr, "Usage: %s <file> <outDir> [palette]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s <file> <outDir> [palette]\n       %s --overrides <file> <jobsFile> <outDir> [palette]\n", argv[0], argv[0]);
         return 1;
     }
     const int n = s2x_extract(argv[1], argv[2], argc > 3 ? argv[3] : "", FLAG_PLAYER_MASK);

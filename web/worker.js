@@ -5,13 +5,16 @@
 //   {type: 'extract', id, path, inputs, flags}
 //        inputs: [{path, file}] the file to extract (inputs[0], path relative to the game folder) and its companions
 //        (the .DAT of an .IDX). Replies {type: 'result', id, count, log, files: [{path, data}]}
+//   {type: 'overrides', id, inputs, jobs}  jobs: [{item, w, h, nx, ny, rgba}] edited images of inputs[0]. Replies like
+//        'extract' with the RTTR override files (<index>.<type>.nx<X>.ny<Y>.bmp, relative to the override folder)
+//   {type: 'getPalette', id}               replies {type: 'result', id, palette: Uint8Array(768)} (current palette)
 // On start-up it posts {type: 'ready', version} (or {type: 'fatal', message}).
 'use strict';
 
 let Module = null;
 let palettePath = '';
 
-const IN = '/in', OUT = '/out', PAL = '/pal';
+const IN = '/in', OUT = '/out', PAL = '/pal', JOBS = '/jobs';
 
 function rmTree(path) {
   let names;
@@ -41,19 +44,59 @@ function writeInput(path, bytes) {
   return target;
 }
 
-async function extract(msg) {
-  rmTree(IN); rmTree(OUT);
+async function writeInputs(inputs) {
   let target = null;
-  for (const input of msg.inputs) {
+  for (const input of inputs) {
     const p = writeInput(input.path, new Uint8Array(await input.file.arrayBuffer()));
     if (target === null) target = p;
   }
+  return target;
+}
+
+async function extract(msg) {
+  rmTree(IN); rmTree(OUT);
+  const target = await writeInputs(msg.inputs);
   const count = Module.ccall('s2x_extract', 'number', ['string', 'string', 'string', 'number'],
     [target, OUT, palettePath, msg.flags | 0]);
   const log = Module.UTF8ToString(Module._s2x_log());
   const files = count >= 0 ? collect(OUT, '', []) : [];
   rmTree(IN); rmTree(OUT);
   postMessage({ type: 'result', id: msg.id, count, log, files }, files.map(f => f.data.buffer));
+}
+
+async function overrides(msg) {
+  rmTree(IN); rmTree(OUT); rmTree(JOBS);
+  const target = await writeInputs(msg.inputs);
+  let list = '';
+  msg.jobs.forEach((j, n) => {
+    const f = JOBS + '/' + n + '.rgba';
+    Module.FS.writeFile(f, new Uint8Array(j.rgba.buffer || j.rgba));
+    list += [j.item, j.w, j.h, j.nx, j.ny, f].join('\t') + '\n';
+  });
+  Module.FS.writeFile(JOBS + '/jobs.txt', list);
+  const count = Module.ccall('s2x_overrides', 'number', ['string', 'string', 'string', 'string'],
+    [target, palettePath, JOBS + '/jobs.txt', OUT]);
+  const log = Module.UTF8ToString(Module._s2x_log());
+  const files = count >= 0 ? collect(OUT, '', []) : [];
+  rmTree(IN); rmTree(OUT); rmTree(JOBS);
+  postMessage({ type: 'result', id: msg.id, count, log, files }, files.map(f => f.data.buffer));
+}
+
+function getPalette(msg) {
+  // Current palette as 256 RGB triplets: extract the palette file (or read the built-in one)
+  let palette = null;
+  if (!palettePath) palette = Module.FS.readFile('/pal5.act');
+  else {
+    rmTree(OUT);
+    if (Module.ccall('s2x_extract', 'number', ['string', 'string', 'string', 'number'], [palettePath, OUT, '', 0]) > 0) {
+      const act = collect(OUT, '', []).find(f => /\.(act)$/i.test(f.path) && !/\.palette\.act$/i.test(f.path))
+        || collect(OUT, '', []).find(f => /\.act$/i.test(f.path));
+      if (act) palette = act.data;
+    }
+    rmTree(OUT);
+    if (!palette) palette = Module.FS.readFile('/pal5.act');
+  }
+  postMessage({ type: 'result', id: msg.id, palette: palette.slice(0, 768) });
 }
 
 const queue = [];
@@ -72,10 +115,14 @@ async function pump() {
         } else palettePath = '';
       } else if (msg.type === 'extract') {
         await extract(msg);
+      } else if (msg.type === 'overrides') {
+        await overrides(msg);
+      } else if (msg.type === 'getPalette') {
+        getPalette(msg);
       }
     } catch (e) {
       // A crash inside the module (out of memory, abort) only fails this file
-      if (msg.type === 'extract') postMessage({ type: 'result', id: msg.id, count: -4, log: String(e && e.message || e), files: [] });
+      if (msg.id !== undefined) postMessage({ type: 'result', id: msg.id, count: -4, log: String(e && e.message || e), files: [] });
     }
   }
   busy = false;
@@ -90,7 +137,7 @@ try {
     printErr: t => console.debug('[s2extract]', t),
   }).then(m => {
     Module = m;
-    for (const d of [IN, OUT, PAL]) Module.FS.mkdirTree(d);
+    for (const d of [IN, OUT, PAL, JOBS]) Module.FS.mkdirTree(d);
     postMessage({ type: 'ready', version: Module.UTF8ToString(Module._s2x_version()) });
     pump();
   }, err => postMessage({ type: 'fatal', message: String(err) }));
