@@ -1,0 +1,74 @@
+# Journal des modifications
+
+Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
+[Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
+
+## [1.2] — 2026-12-01
+
+### Ajouté
+- Bouton **Essayer avec des fichiers d'exemple** : il apparaît quand un fichier `demo/manifest.json` est publié à
+  côté de la page (chemins de fichiers, ou fichiers intégrés en base64). Permet d'essayer l'outil sans
+  installation de Settlers II.
+- Fonctionnement dans un artefact claude.ai : les téléchargements passent par la fonction d'enregistrement de la
+  plateforme (`downloads`), avec un message clair quand un type de fichier ne peut pas être enregistré.
+
+### Modifié
+- Plus aucune fenêtre bloquante (`confirm`, `alert`), ignorées dans les pages isolées :
+  - fermer l'éditeur avec des modifications non enregistrées demande un second clic (« Fermer sans
+    enregistrer ? ») ;
+  - **Annuler toutes les modifications** demande une confirmation par un second clic ;
+  - les erreurs d'import d'image s'affichent dans l'en-tête de l'éditeur.
+
+## [1.1] — 2026-12-01 — Atelier d'assets
+
+### Ajouté
+- **Classement par catégorie** des fichiers du jeu (Personnages, Bâtiments, Paysage et décors, Interface,
+  Illustrations, Sons et musiques, Cartes, Textes, Palettes, Autres), avec une description de chaque fichier
+  (« Ouvriers et métiers », « Bâtiments romains »…). Cases à cocher par catégorie.
+- Bouton **⬇ PNG** sur chaque image, et dans l'aperçu agrandi.
+- **Pack de la sélection** : extraction classée `<Catégorie>/<fichier du jeu>/…`, avec `pack.json` (origine de
+  chaque image, point d'origine, empreinte des pixels) et `LISEZMOI.txt`.
+- **Éditeur d'images** limité à la palette du jeu : crayon, gomme, remplissage, pipette, ligne, rectangle, point
+  d'origine, taille du pinceau, miroirs, zoom, grille, annuler/rétablir, redimensionner, importer un PNG (couleurs
+  ramenées à la palette), télécharger, revenir à l'image d'origine. Teintes de la couleur du joueur pour les
+  images qui en ont ; mode ombre pour les ombres.
+- **Images modifiées** gardées dans le navigateur (IndexedDB) : liste dédiée, badges par fichier, annulation
+  d'une modification ou de toutes.
+- **Importer un pack retouché** (.zip, compressé ou non, éventuellement dans un sous-dossier) : seules les images
+  réellement changées, ou dont le point d'origine a changé dans `pack.json`, sont retenues.
+- **Exporter pour le jeu** : reconversion au format d'origine (image avec couleur du joueur, RLE, ombre, caractère
+  de police, image de BOB) et pack de remplacement `LSTS/<FICHIER>/<index>.<type>.nx<X>.ny<Y>.bmp`, le format que
+  Return to the Roots charge depuis son dossier utilisateur (celui de son outil `lstpacker`).
+- Fonction C++ `s2x_overrides` et mode `--overrides` de l'outil en ligne de commande.
+- Palette propre des images qui en ont une (écrans `.LBM`) exportée en `.act` et utilisée par l'éditeur.
+- Empreinte (`crc`) des pixels de chaque image dans `info.json`.
+
+### Corrigé
+- La couleur (255, 0, 143), qui signifie « transparent » dans les fichiers BMP lus par RTTR, n'est plus utilisée
+  pour un pixel visible lors de la reconversion : elle est remplacée par la teinte la plus proche.
+
+## [1.0] — 2026-12-01 — Extracteur
+
+### Ajouté
+- Extracteur basé sur libsiedler2 (Return to the Roots), compilé en WebAssembly avec Emscripten.
+- Conversion des formats de Settlers II :
+  - `.LST`, `.BOB`, `.IDX`+`.DAT` → PNG RGBA + `info.json` (taille, point d'origine, type) ; masques de couleur
+    joueur en option ; ombres en noir translucide (ou couleurs brutes en option) ; `links.txt` pour les `.BOB` ;
+  - polices → un PNG par caractère ;
+  - `.LBM`, `.BMP` → PNG ;
+  - `.BBM`, `.ACT` → nuancier PNG, `.act`, liste texte ;
+  - sons → `.wav` ; musiques XMIDI → `.mid` + `.xmi` ;
+  - `.ENG`, `.GER` → texte UTF-8 ;
+  - `.SWD`, `.WLD` → `header.json`, chaque couche en PNG et en `.bin`.
+- Page web : choix du dossier ou de fichiers, glisser-déposer, noms en minuscules (version GOG), paires
+  `.IDX`/`.DAT`, choix de la palette, aperçu (galerie, zoom, sons, textes), extraction en `.zip` ou dans un
+  dossier (Chrome/Edge), plusieurs workers en parallèle.
+- `build.sh` autonome : Emscripten, libsiedler2/libutil/libendian à des versions fixées, Boost pour WebAssembly.
+- Compilation native pour les tests (`s2extract <fichier> <dossier> [palette]`).
+- GitHub Actions : compilation à chaque modification, release `latest`, publication GitHub Pages optionnelle.
+
+## Lié : RTTR_webassembly
+
+- Branche `pack-images` (pas encore fusionnée dans `main`) : bouton **Installer un pack d'images** / **Retirer le
+  pack** sur la page du jeu, qui copie le dossier `LSTS` d'un pack exporté dans le dossier utilisateur du jeu
+  (gardé dans le navigateur).
