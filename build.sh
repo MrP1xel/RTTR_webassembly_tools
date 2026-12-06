@@ -147,6 +147,7 @@ step "Assembling ${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
 rm -f "${OUT_DIR}"/{index.html,worker.js,s2extract.js,s2extract.wasm,VERSION.txt}
 cp "${ROOT}"/web/* "${BUILD_DIR}"/s2extract.{js,wasm} "${OUT_DIR}/"
+cp "${ROOT}/mcp/server.mjs" "${OUT_DIR}/mcp-server.mjs"   # MCP server for AI assistants (serves this folder)
 {
     echo "RTTR_webassembly_tools $(git -C "${ROOT}" rev-parse --short HEAD 2>/dev/null || echo '(no git)')"
     for lib in libsiedler2 libutil libendian; do

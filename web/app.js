@@ -814,46 +814,60 @@
     return baseOf(entry.path);
   }
 
-  $('export-game').addEventListener('click', async () => {
+  /**
+   * Converts all edited images to the game format.
+   * Returns {files: [{path, data}], written, missing: [source], log: [line]} with paths like LSTS/<FILE>/<name>.bmp
+   */
+  async function buildGamePack(onProgress, isCancelled) {
     const recs = EditStore.all();
-    if (!recs.length) return;
-    startBatch();
-    const zip = new ZipWriter();
     const bySource = new Map();
     for (const r of recs) { const k = r.source.toUpperCase(); if (!bySource.has(k)) bySource.set(k, []); bySource.get(k).push(r); }
-    let done = 0, written = 0, missing = [];
+    const out = { files: [], written: 0, missing: [], log: [] };
+    const groups = Array.from(bySource.entries());
+    let next = 0, done = 0;
+    const runOne = async idx => {
+      while (!(isCancelled && isCancelled()) && next < groups.length) {
+        const [k, list] = groups[next++];
+        const entry = entryByPath.get(k);
+        if (!entry) { out.missing.push(list[0].source); done++; continue; }
+        const res = await request({
+          type: 'overrides', inputs: inputsOf(entry),
+          jobs: list.map(r => ({ item: r.item, w: r.w, h: r.h, nx: r.nx, ny: r.ny, rgba: new Uint8Array(r.rgba) })),
+        }, idx);
+        if (res.log.trim()) out.log.push((res.count < 0 ? '✗ ' : '! ') + entry.path + ' : ' + res.log.trim());
+        for (const f of res.files) { out.files.push({ path: 'LSTS/' + overrideFolderName(entry) + '/' + f.path, data: f.data }); out.written++; }
+        done++;
+        if (onProgress) onProgress(done, groups.length);
+      }
+    };
+    await Promise.all(workers.map((_, i) => runOne(i)));
+    if (out.missing.length) out.log.push('Fichiers absents de la sélection (choisissez le dossier du jeu) : ' + out.missing.join(', '));
+    return out;
+  }
+
+  $('export-game').addEventListener('click', async () => {
+    if (!EditStore.size) return;
+    startBatch();
+    let pack;
     try {
-      const groups = Array.from(bySource.entries());
-      let next = 0;
-      const runOne = async idx => {
-        while (!cancelled && next < groups.length) {
-          const [k, list] = groups[next++];
-          const entry = entryByPath.get(k);
-          if (!entry) { missing.push(list[0].source); done++; continue; }
-          const res = await request({
-            type: 'overrides', inputs: inputsOf(entry),
-            jobs: list.map(r => ({ item: r.item, w: r.w, h: r.h, nx: r.nx, ny: r.ny, rgba: new Uint8Array(r.rgba) })),
-          }, idx);
-          if (res.log.trim()) log((res.count < 0 ? '✗ ' : '! ') + entry.path + ' : ' + res.log.trim());
-          for (const f of res.files) { zip.add('LSTS/' + overrideFolderName(entry) + '/' + f.path, f.data); written++; }
-          done++;
-          $('progress').value = Math.round(100 * done / groups.length);
-          $('batch-text').textContent = 'Conversion au format du jeu… ' + done + ' / ' + groups.length + ' fichiers';
-        }
-      };
-      await Promise.all(workers.map((_, i) => runOne(i)));
+      pack = await buildGamePack((done, total) => {
+        $('progress').value = Math.round(100 * done / total);
+        $('batch-text').textContent = 'Conversion au format du jeu… ' + done + ' / ' + total + ' fichiers';
+      }, () => cancelled);
     } finally { endBatch(); }
     if (cancelled) { $('batch-text').textContent = 'Annulé.'; return; }
-    if (missing.length) log('Fichiers absents de la sélection (choisissez le dossier du jeu) : ' + missing.join(', '));
-    if (!written) {
-      $('batch-text').textContent = 'Aucune image convertie.' + (missing.length ? ' Les fichiers d\'origine ne sont pas dans la sélection : choisissez le dossier de Settlers II.' : ' Voir le journal.');
+    pack.log.forEach(log);
+    if (!pack.written) {
+      $('batch-text').textContent = 'Aucune image convertie.' + (pack.missing.length ? ' Les fichiers d\'origine ne sont pas dans la sélection : choisissez le dossier de Settlers II.' : ' Voir le journal.');
       return;
     }
+    const zip = new ZipWriter();
+    for (const f of pack.files) zip.add(f.path, f.data);
     zip.add('LISEZMOI.txt', GAME_README);
     const blob = zip.finish();
     download(blob, 'rttr-pack-images.zip');
-    $('batch-text').textContent = 'rttr-pack-images.zip prêt : ' + written + ' images remplacées (' + fmtSize(blob.size) + ').'
-      + (missing.length ? ' ' + missing.length + ' fichiers ignorés (voir le journal).' : '')
+    $('batch-text').textContent = 'rttr-pack-images.zip prêt : ' + pack.written + ' images remplacées (' + fmtSize(blob.size) + ').'
+      + (pack.missing.length ? ' ' + pack.missing.length + ' fichiers ignorés (voir le journal).' : '')
       + ' Copiez le dossier LSTS dans le dossier utilisateur de RTTR (voir LISEZMOI.txt).';
   });
 
@@ -912,6 +926,91 @@
       }
     }, true);
   }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Internal API, used by the AI bridge (bridge.js)
+  const infoCache = new Map(); // entry path -> {key, info}, the last extractions
+  const cacheKey = () => currentFlags() + '|' + $('palette').value;
+
+  /** Finds a game file from a path or a file name (any case). Throws with a helpful message. */
+  function findEntry(query) {
+    const q = String(query || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').toUpperCase();
+    if (!q) throw new Error('fichier manquant');
+    const exact = entryByPath.get(q);
+    if (exact) return exact;
+    const byName = entries.filter(e => baseOf(e.path).toUpperCase() === q || e.path.toUpperCase().endsWith('/' + q));
+    if (byName.length === 1) return byName[0];
+    if (byName.length > 1) throw new Error('plusieurs fichiers correspondent à « ' + query + ' » : ' + byName.map(e => e.path).join(', '));
+    throw new Error('fichier introuvable : « ' + query + ' ». Utilisez lister_fichiers.');
+  }
+
+  /** Extraction result of a file (cached): {files, meta, assets} */
+  async function infoOf(entry) {
+    const key = cacheKey();
+    const hit = infoCache.get(entry.path);
+    if (hit && hit.key === key) return hit.info;
+    const res = await extract(entry);
+    if (res.count < 0) throw new Error('lecture impossible de ' + entry.path + ' : ' + res.log.trim());
+    const info = analyze(entry, res);
+    infoCache.set(entry.path, { key, info });
+    while (infoCache.size > 6) infoCache.delete(infoCache.keys().next().value);
+    return info;
+  }
+
+  /** Finds an image of a file by its item id ("42", "0/42") */
+  function assetOf(entry, info, item) {
+    const id = String(item).trim().replace(/^0+(\d)/, '$1').replace(/\/0+(\d)/, '/$1');
+    for (const [rel, a] of info.assets) if (a.item === id) return { rel, asset: a };
+    throw new Error('image « ' + item + ' » introuvable ou non modifiable dans ' + entry.path + '. Utilisez lister_images.');
+  }
+
+  async function paletteOf(info, rel) {
+    const m = info.meta.get(rel);
+    const own = m && m.palette && info.files.get(join(m.dir, m.palette));
+    return own || await currentPalette();
+  }
+
+  /** Current image of an asset: the edit if there is one, else the original */
+  async function imageOf(entry, info, rel, original) {
+    const a = info.assets.get(rel), m = a.meta;
+    const rec = original ? null : EditStore.get(EditStore.key(entry.path, a.item));
+    if (rec) return { w: rec.w, h: rec.h, nx: rec.nx, ny: rec.ny, rgba: new Uint8ClampedArray(rec.rgba), edited: true };
+    const img = await decodePng(info.files.get(rel));
+    return { w: img.w, h: img.h, nx: m.nx, ny: m.ny, rgba: img.rgba, edited: false };
+  }
+
+  /** Saves an edit (removes it if the image is back to the original); shows the file */
+  async function saveEdit(entry, info, rel, img) {
+    const a = info.assets.get(rel), m = a.meta;
+    const key = EditStore.key(entry.path, a.item);
+    const orig = await decodePng(info.files.get(rel));
+    const same = img.w === orig.w && img.h === orig.h && img.nx === m.nx && img.ny === m.ny
+      && img.rgba.length === orig.rgba.length && img.rgba.every((v, i) => v === orig.rgba[i]);
+    if (same) await EditStore.remove(key);
+    else await EditStore.put({ key, source: entry.path, item: a.item, file: rel, type: m.type, w: img.w, h: img.h, nx: img.nx, ny: img.ny, rgba: new Uint8ClampedArray(img.rgba).buffer });
+    if (current !== entry) await preview(entry); else await afterEdit();
+    updateEditsLink();
+    return !same;
+  }
+
+  async function removeEdit(entry, item) {
+    const key = EditStore.key(entry.path, item);
+    const had = EditStore.has(key);
+    await EditStore.remove(key);
+    await afterEdit();
+    return had;
+  }
+
+  window.S2App = {
+    get ready() { return readyCount > 0; },
+    get entries() { return entries; },
+    get paletteName() { return $('palette').value || 'PAL5 intégrée'; },
+    categories: S2_CATEGORIES, catById, findEntry, infoOf, assetOf, paletteOf, imageOf, saveEdit, removeEdit,
+    buildGamePack, gameReadme: GAME_README, decodePng, encodePng, EditStore,
+    show: entry => preview(entry),
+    openEditor: async (entry, rel) => { await preview(entry); await editAsset(entry, currentInfo, rel); },
+    edits: () => EditStore.all(),
+  };
 
   // Test hook for automated checks
   window.s2x = { setFiles, get entries() { return entries; }, request, EditStore, decodePng, encodePng };

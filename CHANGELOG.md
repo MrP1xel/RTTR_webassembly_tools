@@ -3,6 +3,30 @@
 Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.3] — 2026-12-06 — Assistant IA (MCP)
+
+### Ajouté
+- **Serveur MCP** `mcp/server.mjs` (Node.js, sans dépendance), copié dans `dist/mcp-server.mjs` : un assistant IA
+  (Gemini CLI, Claude Code…) pilote l'Atelier ouvert dans le navigateur, servi par le serveur sur
+  `http://127.0.0.1:7311`.
+- 13 outils : `etat`, `lister_fichiers`, `lister_images`, `planche_images`, `voir_image`, `palette_image`,
+  `generer_image`, `importer_image`, `dessiner_image`, `annuler_modification`, `lister_modifications`,
+  `ouvrir_dans_editeur`, `exporter_pour_le_jeu`. Les images sont renvoyées à l'assistant (aperçus, planches).
+- **Génération d'images avec Gemini** (`generer_image`) : l'image actuelle sert de référence de style ; le
+  résultat est détouré, recadré, réduit à la taille du sprite et ramené à la palette, avec la couleur du joueur
+  (4 nuances) pour les personnages et bâtiments. Modèle et adresse réglables (`S2_GEMINI_MODEL`,
+  `S2_GEMINI_ENDPOINT`).
+- **Dessin en pixel art** par l'assistant (grille de caractères + légende), en remplacement ou par-dessus l'image.
+- **Import d'une image du disque** adaptée au jeu (même traitement que la génération).
+- **Export pour le jeu** par l'assistant : `.zip`, dossier, ou installation directe dans le dossier utilisateur
+  de RTTR (les anciennes versions des mêmes images y sont remplacées).
+- Bandeau « IA connectée » et journal des actions de l'assistant dans la page.
+- API interne de la page (`window.S2App`) ; l'export pour le jeu devient une fonction réutilisable.
+
+### Sécurité
+- Le pont n'écoute que sur 127.0.0.1, vérifie l'adresse demandée et exige un jeton que seule la page du serveur
+  peut lire.
+
 ## [1.2] — 2026-12-01
 
 ### Ajouté

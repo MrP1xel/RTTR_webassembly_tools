@@ -39,6 +39,10 @@
     </aside>
 
     <section class="panel" id="content">
+      <div id="ai-bar" class="ai-bar" hidden>
+        <span id="ai-state"></span>
+        <details><summary class="small">Actions de l'assistant</summary><ul id="ai-log"></ul></details>
+      </div>
       <div class="toolbar">
         <label class="opt">Palette <select id="palette"></select></label>
         <label class="opt"><input type="checkbox" id="opt-mask"> Masques couleur joueur</label>
@@ -153,5 +157,6 @@
 <script src="store.js"></script>
 <script src="editor.js"></script>
 <script src="app.js"></script>
+<script src="bridge.js"></script>
 </body>
 </html>

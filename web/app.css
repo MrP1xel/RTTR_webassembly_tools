@@ -130,3 +130,7 @@ pre.text{background:var(--panel2);border:1px solid var(--line);border-radius:6px
 }
 .err{color:var(--err)}
 button.danger{border-color:var(--err)!important;color:var(--err)}
+.ai-bar{margin-bottom:12px;padding:8px 12px;border:1px solid var(--edit);border-radius:8px;color:var(--edit);font-size:14px}
+.ai-bar.off{border-color:var(--line);color:var(--muted)}
+.ai-bar details{margin-top:4px}
+#ai-log{margin:4px 0 0;padding-left:18px;max-height:160px;overflow:auto;font-size:12px;color:var(--muted)}

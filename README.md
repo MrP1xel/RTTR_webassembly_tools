@@ -16,6 +16,9 @@ Le décodage et la reconversion utilisent **libsiedler2**, la bibliothèque de R
 écrit les formats S2. C'est le même code que celui du jeu, compilé avec Emscripten (`extractor/s2extract.cpp`).
 Les évolutions sont listées dans [CHANGELOG.md](CHANGELOG.md).
 
+Un assistant IA (Gemini CLI…) peut aussi piloter l'Atelier et générer des images : voir
+[Assistant IA (MCP)](#assistant-ia-mcp--générer-des-assets-avec-gemini).
+
 Le parcours en trois étapes :
 
 1. **Extraire** : charger le jeu, parcourir les images par catégorie, enregistrer un PNG ou un pack complet ;
@@ -220,6 +223,110 @@ La page fonctionne aussi comme artefact claude.ai (déclarez la capacité `downl
 par la fonction d'enregistrement de claude.ai, qui demande confirmation et n'accepte que certains types de
 fichiers (PNG, .zip, .txt, .json… mais pas .wav ni .mid). Aucune fenêtre bloquante n'est utilisée.
 
+## Assistant IA (MCP) : générer des assets avec Gemini
+
+L'Atelier a un **serveur MCP** (`mcp/server.mjs`, copié dans `dist/mcp-server.mjs`) : un assistant IA qui parle
+MCP, comme **Gemini CLI** (ou Claude Code), peut parcourir les images du jeu, les regarder, en **générer de nouvelles
+avec le modèle d'images de Gemini**, en dessiner, et exporter le pack pour le jeu. Tout ce que fait l'assistant
+apparaît en direct dans la page, où vous pouvez retoucher le résultat dans l'éditeur.
+
+```
+Gemini CLI ──MCP (stdio)──► mcp-server.mjs ──► page de l'Atelier (http://127.0.0.1:7311)
+                                  │                 fichiers du jeu, éditeur, conversion
+                                  └──► API Gemini (génération d'images)
+```
+
+### Mise en place
+
+1. **Node.js 18 ou plus récent**. Le serveur n'a aucune dépendance à installer.
+2. **L'Atelier compilé** : `./build.sh` (ou le contenu de `s2extract-web.zip` de la release `latest`). Le serveur
+   sert le dossier où il se trouve (`dist/mcp-server.mjs`) ; sinon, indiquez-le avec `--web <dossier dist>`.
+3. **Clé API Gemini** pour la génération d'images (facultative : sans clé, tout le reste fonctionne) : créez-la
+   dans Google AI Studio et mettez-la dans la variable d'environnement `GEMINI_API_KEY`.
+4. **Déclarez le serveur à Gemini CLI**, dans `~/.gemini/settings.json` (ou `.gemini/settings.json` du projet) :
+
+   ```json
+   {
+     "mcpServers": {
+       "s2-atelier": {
+         "command": "node",
+         "args": ["/chemin/vers/RTTR_webassembly_tools/dist/mcp-server.mjs"],
+         "env": { "GEMINI_API_KEY": "$GEMINI_API_KEY" },
+         "timeout": 300000
+       }
+     }
+   }
+   ```
+
+   Avec Claude Code : `claude mcp add s2-atelier -- node /chemin/vers/dist/mcp-server.mjs`.
+5. Lancez `gemini`, puis ouvrez **http://127.0.0.1:7311/** dans votre navigateur et choisissez le dossier de
+   Settlers II. Le bandeau « IA connectée » apparaît en haut de la page.
+
+Demandez ensuite, par exemple :
+
+> Montre-moi les porteurs de JOBS.BOB, puis génère une version viking du bûcheron en gardant la même pose,
+> et exporte le pack pour le jeu en l'installant directement.
+
+### Outils MCP
+
+| Outil | Rôle |
+|---|---|
+| `etat` | Adresse de la page, page connectée ou non, fichiers chargés, clé Gemini présente |
+| `lister_fichiers` | Fichiers du jeu par catégorie, avec leur contenu |
+| `lister_images` | Images modifiables d'un fichier : identifiant, taille, origine, type, modifiée ou non |
+| `planche_images` | Planche de 100 images au plus, avec leurs identifiants (l'assistant la voit) |
+| `voir_image` | Une image agrandie, avec son point d'origine (version modifiée ou d'origine) |
+| `palette_image` | Couleurs utilisables (palette du jeu, couleur du joueur) |
+| `generer_image` | Génère une image avec Gemini, l'image actuelle servant de référence de style, puis l'adapte au jeu |
+| `importer_image` | Remplace une image par un fichier de l'ordinateur (PNG, JPEG, WebP…), adapté au jeu |
+| `dessiner_image` | Dessine en pixel art : une grille de caractères et une légende (`a=37`, `b=#ff8800`, `.=transparent`, `P=joueur2`) ; remplace l'image ou dessine par-dessus à une position |
+| `annuler_modification` | Remet une image à l'original |
+| `lister_modifications` | Toutes les images modifiées |
+| `ouvrir_dans_editeur` | Ouvre l'éditeur de la page sur une image, pour une retouche à la main |
+| `exporter_pour_le_jeu` | Pack pour RTTR : `.zip`, dossier, ou `installer: true` pour l'écrire directement dans le dossier utilisateur de RTTR (`~/.s25rttr/LSTS`, `Saved Games\Return To The Roots\LSTS`…) |
+
+Les images s'identifient comme dans `pack.json` : `"42"`, ou `"0/42"` dans un `.BOB` ou une police. Les fichiers
+se désignent par leur chemin (`DATA/BOBS/JOBS.BOB`) ou leur nom seul (`JOBS.BOB`).
+
+### Adaptation des images générées ou importées
+
+Une image venue d'ailleurs (générée, dessinée dans un autre logiciel) est adaptée au jeu :
+
+1. le **fond** est rendu transparent : couleur des bords (`fond: "auto"`), une couleur donnée (`"#ff00ff"`) ou
+   aucun (`"aucun"`) ; pour la génération, le modèle reçoit la consigne d'un fond magenta uni ;
+2. le sujet est **recadré**, puis réduit à la taille du sprite d'origine (`ajustement: "contenir"`), posé en bas
+   (`ancrage: "bas"`) ; `largeur`, `hauteur`, `marge`, `nx`, `ny` changent la taille et le point d'origine ;
+3. les couleurs sont **ramenées à la palette** du jeu ; pour les images avec couleur du joueur, la teinte choisie
+   (`couleur_joueur: "bleu"`, par défaut pour la génération) devient la couleur du joueur, en 4 nuances.
+
+Le résultat est enregistré comme modification (visible dans la page) et renvoyé en aperçu à l'assistant.
+`enregistrer_brut` garde aussi l'image générée telle quelle.
+
+### Génération : réglages
+
+| Variable d'environnement | Rôle | Défaut |
+|---|---|---|
+| `GEMINI_API_KEY` (ou `GOOGLE_API_KEY`) | Clé de l'API Gemini | — |
+| `S2_GEMINI_MODEL` | Modèle d'images | `gemini-2.5-flash-image` |
+| `S2_GEMINI_ENDPOINT` | Adresse de l'API | `https://generativelanguage.googleapis.com/v1beta` |
+| `S2_ATELIER_PORT` | Port de la page (ou option `--port`) | `7311` (le suivant libre si occupé) |
+
+Options du serveur : `--port <n>`, `--web <dossier>`, `--open` (ouvre la page dans le navigateur au démarrage).
+
+L'appel au modèle d'images suit l'API `generateContent` de Gemini (texte + image de référence en entrée, image en
+sortie). Il a été testé avec un faux service local, pas avec la vraie API : si Google change le nom du modèle,
+réglez `S2_GEMINI_MODEL`.
+
+### Sécurité
+
+- La page et le pont n'écoutent que sur `127.0.0.1`.
+- Le pont exige un jeton aléatoire que seule la page servie par le serveur peut lire ; les requêtes d'une autre
+  adresse sont refusées. Un autre site ouvert dans le navigateur ne peut donc pas piloter l'Atelier.
+- La clé Gemini reste dans le serveur (jamais envoyée à la page).
+- `importer_image` lit les fichiers image désignés par l'assistant ; `exporter_pour_le_jeu` et `enregistrer_brut`
+  écrivent là où il l'indique. Gemini CLI demande confirmation avant chaque appel d'outil, sauf si le serveur est
+  marqué `"trust": true`.
+
 ---
 
 ## Compiler
@@ -266,6 +373,7 @@ Autres versions des bibliothèques : `LIBSIEDLER2_REF=master LIBUTIL_REF=master 
 | `index.html`, `app.js`, `app.css` | La page |
 | `editor.js`, `categories.js`, `zip.js`, `store.js` | Éditeur, classement, lecture/écriture .zip, stockage des modifications |
 | `worker.js` | Worker qui exécute le module WebAssembly |
+| `bridge.js`, `mcp-server.mjs` | Pont et serveur MCP pour les assistants IA |
 | `s2extract.js`, `s2extract.wasm` | L'extracteur (~400 Ko) |
 | `VERSION.txt` | Versions compilées |
 
@@ -308,6 +416,8 @@ web/categories.js         Classement des fichiers du jeu par catégorie
 web/editor.js             Éditeur d'images
 web/zip.js, store.js      Lecture/écriture .zip, modifications gardées dans le navigateur (IndexedDB)
 web/worker.js             Worker qui exécute le module WebAssembly
+web/bridge.js             Pont entre la page et le serveur MCP (exécute les outils de l'assistant)
+mcp/server.mjs            Serveur MCP (Node.js, sans dépendance) : outils, page sur 127.0.0.1, API Gemini
 .github/workflows/        Compilation automatique et publication GitHub Pages optionnelle
 ```
 
