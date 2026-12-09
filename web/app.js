@@ -335,6 +335,7 @@
     }
     const can = readyCount > 0 && sel.length > 0 && !batchRunning;
     $('zip').disabled = !can;
+    $('sheets').disabled = !can;
     $('to-dir').hidden = !window.showDirectoryPicker;
     $('to-dir').disabled = !can;
     $('export-game').disabled = readyCount === 0 || batchRunning || !EditStore.size;
@@ -871,6 +872,98 @@
       + ' Copiez le dossier LSTS dans le dossier utilisateur de RTTR (voir LISEZMOI.txt).';
   });
 
+  // ------------------------------------------------------------------------------------------------------------
+  // Sprite sheets (sheets.js): export of the selection, import of redrawn sheets
+  const sheetOpts = () => ({
+    perSheet: +$('sheet-per').value, zoom: +$('sheet-zoom').value, background: $('sheet-bg').value,
+    align: $('sheet-align').value, group: $('sheet-group').value,
+  });
+
+  $('sheets').addEventListener('click', async () => {
+    const list = selected();
+    if (!list.length) return;
+    startBatch();
+    entries.forEach(e => e.el.classList.remove('done', 'failed'));
+    let sheets = [];
+    try {
+      sheets = await S2Sheets.build(list, Object.assign(sheetOpts(), {
+        onProgress: (done, total) => {
+          $('progress').value = Math.round(100 * done / total);
+          $('batch-text').textContent = 'Planches… ' + done + ' / ' + total;
+        },
+      }));
+    } catch (e) {
+      $('batch-text').textContent = 'Planches impossibles : ' + e.message;
+      endBatch();
+      return;
+    }
+    endBatch();
+    if (!sheets.length) { $('batch-text').textContent = 'Aucune image modifiable dans la sélection.'; return; }
+    const zip = new ZipWriter();
+    for (const sh of sheets) {
+      zip.add('planches/' + sh.name + '.png', sh.png);
+      zip.add('planches/' + sh.name + '.json', JSON.stringify(sh.json));
+    }
+    zip.add('planches/LISEZMOI.txt', SHEET_README);
+    const blob = zip.finish();
+    download(blob, 'settlers2-planches.zip');
+    $('batch-text').textContent = sheets.length + ' planches, ' + sheets.reduce((n, s) => n + s.count, 0) + ' images : settlers2-planches.zip prêt (' + fmtSize(blob.size) + ').';
+  });
+
+  const SHEET_README = [
+    'Planches de sprites Settlers II',
+    '===============================',
+    '',
+    'Chaque planche (.png) regroupe des images du jeu ; le fichier .json du même nom dit où est chacune.',
+    'Les sprites sont alignés sur leur point d\'origine : les étapes d\'une animation se superposent.',
+    '',
+    'Redessinez la planche (à la main ou avec une IA d\'images) en gardant la disposition : chaque sprite',
+    'reste dans sa case et le fond garde sa couleur. Un sprite peut grandir dans sa case. La planche peut',
+    'être agrandie ou réduite (proportions gardées).',
+    '',
+    'Ensuite, dans l\'Atelier d\'assets : « Importer des planches… » avec le .png et son .json (ou ce .zip).',
+    'Seules les images qui ont changé deviennent des modifications.',
+    '',
+  ].join('\n');
+
+  $('import-sheets').addEventListener('change', async ev => {
+    const files = Array.from(ev.target.files);
+    ev.target.value = '';
+    if (!files.length) return;
+    startBatch();
+    const totals = { changed: 0, unchanged: 0, empty: 0, errors: [] };
+    try {
+      // Pairs name.png + name.json, from .zip files or picked directly
+      const pngs = new Map(), jsons = new Map();
+      const stem = n => n.replace(/\.[^./]+$/, '');
+      for (const f of files) {
+        if (/\.zip$/i.test(f.name)) {
+          for (const e of await readZip(f)) {
+            if (/\.png$/i.test(e.name)) pngs.set(stem(e.name), () => e.read());
+            else if (/\.json$/i.test(e.name)) jsons.set(stem(e.name), () => e.read());
+          }
+        } else if (/\.png$/i.test(f.name)) pngs.set(stem(f.name), async () => new Uint8Array(await f.arrayBuffer()));
+        else if (/\.json$/i.test(f.name)) jsons.set(stem(f.name), async () => new Uint8Array(await f.arrayBuffer()));
+      }
+      const pairs = Array.from(pngs.keys()).filter(k => jsons.has(k));
+      if (!pairs.length) throw new Error('aucune paire planche .png + .json de même nom');
+      let n = 0;
+      for (const k of pairs) {
+        $('batch-text').textContent = 'Import des planches… ' + (++n) + ' / ' + pairs.length;
+        $('progress').value = Math.round(100 * n / pairs.length);
+        const json = JSON.parse(new TextDecoder().decode(await jsons.get(k)()));
+        const r = await S2Sheets.importSheet(await pngs.get(k)(), json, {});
+        totals.changed += r.changed; totals.unchanged += r.unchanged; totals.empty += r.empty;
+        r.errors.forEach(e => totals.errors.push(baseOf(k) + ' : ' + e));
+      }
+      totals.errors.forEach(log);
+      $('batch-text').textContent = pairs.length + ' planches importées : ' + totals.changed + ' images modifiées, ' + totals.unchanged + ' inchangées'
+        + (totals.empty ? ', ' + totals.empty + ' cases vides ignorées' : '') + (totals.errors.length ? ', ' + totals.errors.length + ' erreurs (voir le journal)' : '') + '.';
+    } catch (e) {
+      $('batch-text').textContent = 'Import impossible : ' + e.message;
+    } finally { endBatch(); }
+  });
+
   // Optional sample files published next to the page (demo/manifest.json: {note, files: [path | {path, base64}]})
   async function setupDemo() {
     let manifest;
@@ -980,7 +1073,7 @@
   }
 
   /** Saves an edit (removes it if the image is back to the original); shows the file */
-  async function saveEdit(entry, info, rel, img) {
+  async function saveEdit(entry, info, rel, img, opts) {
     const a = info.assets.get(rel), m = a.meta;
     const key = EditStore.key(entry.path, a.item);
     const orig = await decodePng(info.files.get(rel));
@@ -988,7 +1081,9 @@
       && img.rgba.length === orig.rgba.length && img.rgba.every((v, i) => v === orig.rgba[i]);
     if (same) await EditStore.remove(key);
     else await EditStore.put({ key, source: entry.path, item: a.item, file: rel, type: m.type, w: img.w, h: img.h, nx: img.nx, ny: img.ny, rgba: new Uint8ClampedArray(img.rgba).buffer });
-    if (current !== entry) await preview(entry); else await afterEdit();
+    if (!(opts && opts.quiet)) {
+      if (current !== entry) await preview(entry); else await afterEdit();
+    }
     updateEditsLink();
     return !same;
   }
@@ -1010,6 +1105,8 @@
     show: entry => preview(entry),
     openEditor: async (entry, rel) => { await preview(entry); await editAsset(entry, currentInfo, rel); },
     edits: () => EditStore.all(),
+    selected: () => selected(),
+    refresh: () => { updateEditsLink(); return afterEdit(); },
   };
 
   // Test hook for automated checks

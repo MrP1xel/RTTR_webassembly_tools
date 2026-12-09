@@ -122,6 +122,40 @@ Les images déjà modifiées dans l'outil sont mises dans le pack dans leur vers
 `0/42` dans un BOB ou une police), type (`t`), taille (`w`, `h`), point d'origine (`nx`, `ny`) et d'origine
 (`o`), empreinte des pixels d'origine (`c`), empreinte du PNG (`z`), image déjà modifiée (`e`).
 
+### Planches de sprites
+
+**Planches de sprites (.zip)** met les images des fichiers cochés sur des planches (*sprite sheets*), pour les
+redessiner d'un bloc, à la main ou avec une IA d'images, puis les réimporter :
+
+- une série de planches par fichier (ou **tout ensemble**), **64 images par planche** par défaut (16 à 256, ou
+  **toutes** sur une seule planche) ;
+- les sprites sont **alignés sur leur point d'origine** : les étapes d'une animation se superposent (ou centrés en
+  bas, au choix) ;
+- **fond magenta** (pratique pour une IA, qui le garde facilement) ou transparent ; **zoom** ×1 à ×8 ;
+- à côté de chaque `planche.png`, un `planche.json` dit où se trouve chaque sprite (fichier, image, case, origine).
+
+```
+settlers2-planches.zip
+└── planches/
+    ├── Personnages/DATA_BOBS_JOBS.BOB-01.png  + .json
+    ├── Personnages/DATA_BOBS_JOBS.BOB-02.png  + .json
+    ├── …
+    └── LISEZMOI.txt
+```
+
+**Importer des planches…** (le `.zip`, ou des paires `.png` + `.json` de même nom) redécoupe chaque case :
+
+- la planche peut avoir été **agrandie ou réduite**, même avec des proportions changées (cas des IA qui rendent du
+  1024 × 1024) : la position de chaque case est recalculée ;
+- le fond est retiré, chaque pixel prend la **couleur dominante** de son bloc, puis la **palette du jeu** ;
+- un sprite garde au moins sa taille d'origine (largeur des caractères de police, animations), et peut **grandir**
+  si le dessin déborde de son rectangle dans la case ;
+- seules les images qui ont vraiment changé deviennent des modifications.
+
+« Toutes les images sur une seule planche » est possible, dans la limite de 16 384 pixels de côté : pour le jeu
+entier, c'est une image immense, qu'aucune IA d'images ne redessinera fidèlement. Pour une IA, préférez des planches
+de 16 à 64 images, autour de 1 000 pixels (c'est ce que fait l'outil MCP `generer_planche`).
+
 ### 2. Retoucher
 
 #### Dans l'éditeur
@@ -267,6 +301,12 @@ Demandez ensuite, par exemple :
 > Montre-moi les porteurs de JOBS.BOB, puis génère une version viking du bûcheron en gardant la même pose,
 > et exporte le pack pour le jeu en l'installant directement.
 
+> Fais redessiner par planches de 16 toutes les images de CARRIER.BOB en style viking, puis installe le pack.
+
+Pour une série d'images (animation, peuple entier), `generer_planche` envoie au modèle une planche de 16 à 64
+sprites alignés sur fond magenta (environ 1 024 pixels) et réimporte chaque case : les étapes restent cohérentes
+entre elles. `exporter_planches` + `importer_planche` permettent aussi de passer par un autre outil d'images.
+
 ### Outils MCP
 
 | Outil | Rôle |
@@ -279,6 +319,9 @@ Demandez ensuite, par exemple :
 | `palette_image` | Couleurs utilisables (palette du jeu, couleur du joueur) |
 | `generer_image` | Génère une image avec Gemini, l'image actuelle servant de référence de style, puis l'adapte au jeu |
 | `importer_image` | Remplace une image par un fichier de l'ordinateur (PNG, JPEG, WebP…), adapté au jeu |
+| `exporter_planches` | Planches de sprites (PNG + JSON) d'un fichier, d'une catégorie ou de tout, écrites sur le disque, avec un aperçu de la première |
+| `importer_planche` | Réimporte une planche redessinée (même agrandie ou déformée) : chaque case devient une modification |
+| `generer_planche` | Fait redessiner par Gemini toute une planche d'un fichier (16 images par défaut, 64 au plus) selon une consigne, puis la réimporte : plus cohérent pour une animation ou une série |
 | `dessiner_image` | Dessine en pixel art : une grille de caractères et une légende (`a=37`, `b=#ff8800`, `.=transparent`, `P=joueur2`) ; remplace l'image ou dessine par-dessus à une position |
 | `annuler_modification` | Remet une image à l'original |
 | `lister_modifications` | Toutes les images modifiées |
@@ -373,6 +416,7 @@ Autres versions des bibliothèques : `LIBSIEDLER2_REF=master LIBUTIL_REF=master 
 | `index.html`, `app.js`, `app.css` | La page |
 | `editor.js`, `categories.js`, `zip.js`, `store.js` | Éditeur, classement, lecture/écriture .zip, stockage des modifications |
 | `worker.js` | Worker qui exécute le module WebAssembly |
+| `sheets.js` | Planches de sprites (export, réimport) |
 | `bridge.js`, `mcp-server.mjs` | Pont et serveur MCP pour les assistants IA |
 | `s2extract.js`, `s2extract.wasm` | L'extracteur (~400 Ko) |
 | `VERSION.txt` | Versions compilées |
@@ -416,6 +460,7 @@ web/categories.js         Classement des fichiers du jeu par catégorie
 web/editor.js             Éditeur d'images
 web/zip.js, store.js      Lecture/écriture .zip, modifications gardées dans le navigateur (IndexedDB)
 web/worker.js             Worker qui exécute le module WebAssembly
+web/sheets.js             Planches de sprites : export PNG + JSON, réimport d'une planche redessinée
 web/bridge.js             Pont entre la page et le serveur MCP (exécute les outils de l'assistant)
 mcp/server.mjs            Serveur MCP (Node.js, sans dépendance) : outils, page sur 127.0.0.1, API Gemini
 .github/workflows/        Compilation automatique et publication GitHub Pages optionnelle

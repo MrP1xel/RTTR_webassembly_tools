@@ -134,3 +134,7 @@ button.danger{border-color:var(--err)!important;color:var(--err)}
 .ai-bar.off{border-color:var(--line);color:var(--muted)}
 .ai-bar details{margin-top:4px}
 #ai-log{margin:4px 0 0;padding-left:18px;max-height:160px;overflow:auto;font-size:12px;color:var(--muted)}
+.sheet-opts{width:100%}
+.sheet-opts .row{margin-top:6px}
+.sheet-opts label{display:inline-flex;gap:6px;align-items:center}
+.sheet-opts select{min-height:32px;padding:3px 8px}

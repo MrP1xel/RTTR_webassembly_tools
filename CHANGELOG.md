@@ -3,13 +3,25 @@
 Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.4] — 2026-12-09 — Planches de sprites
+
+### Ajouté
+- **Planches de sprites** (*sprite sheets*) : les images des fichiers cochés sur des planches PNG + JSON, une série
+  par fichier ou tout ensemble, de 16 à 256 images par planche ou toutes sur une seule, alignées sur leur point
+  d'origine (animations superposables) ou centrées, fond magenta ou transparent, zoom ×1 à ×8.
+- **Importer des planches** (`.zip` ou paires `.png` + `.json`) : chaque case redevient une image, même si la
+  planche a été agrandie, réduite ou déformée ; fond retiré, couleur dominante par pixel, palette du jeu ; un sprite
+  garde au moins sa taille d'origine et peut grandir ; seules les images changées deviennent des modifications.
+- Outils MCP `exporter_planches`, `importer_planche` et `generer_planche` (Gemini redessine toute une planche d'un
+  coup, puis elle est réimportée). Serveur MCP en version 1.1.
+
 ## [1.3] — 2026-12-06 — Assistant IA (MCP)
 
 ### Ajouté
 - **Serveur MCP** `mcp/server.mjs` (Node.js, sans dépendance), copié dans `dist/mcp-server.mjs` : un assistant IA
   (Gemini CLI, Claude Code…) pilote l'Atelier ouvert dans le navigateur, servi par le serveur sur
   `http://127.0.0.1:7311`.
-- 13 outils : `etat`, `lister_fichiers`, `lister_images`, `planche_images`, `voir_image`, `palette_image`,
+- Outils : `etat`, `lister_fichiers`, `lister_images`, `planche_images`, `voir_image`, `palette_image`,
   `generer_image`, `importer_image`, `dessiner_image`, `annuler_modification`, `lister_modifications`,
   `ouvrir_dans_editeur`, `exporter_pour_le_jeu`. Les images sont renvoyées à l'assistant (aperçus, planches).
 - **Génération d'images avec Gemini** (`generer_image`) : l'image actuelle sert de référence de style ; le

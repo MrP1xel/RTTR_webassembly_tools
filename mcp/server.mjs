@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const log = (...a) => process.stderr.write('[s2-atelier] ' + a.join(' ') + '\n');
 
@@ -360,6 +360,60 @@ const TOOLS = [
     },
   },
   {
+    name: 'exporter_planches',
+    description: 'Met des images du jeu sur des planches de sprites (PNG + JSON, une case par image, alignées sur leur point d\'origine, fond magenta) '
+      + 'et les écrit sur le disque, pour les faire redessiner (par une IA d\'images ou à la main) puis les réimporter avec importer_planche. '
+      + 'Sans fichier ni catégorie : tous les fichiers chargés. Renvoie aussi un aperçu de la première planche.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fichier: FICHIER,
+        categorie: { type: 'string', description: 'Ou une catégorie entière (ex. "personnages", "bâtiments")' },
+        par_planche: { type: 'integer', description: 'Images par planche (64 par défaut ; 0 = toutes sur une seule planche, attention à la taille)' },
+        regrouper: { type: 'string', description: '"fichier" (une série de planches par fichier, par défaut) ou "tout" (tous les fichiers mélangés)' },
+        zoom: { type: 'integer', description: 'Agrandissement des pixels, 1 à 8 (2 par défaut)' },
+        fond: { type: 'string', description: 'Couleur du fond "#rrggbb" (magenta #ff00ff par défaut) ou "transparent"' },
+        alignement: { type: 'string', description: '"origine" (par défaut : sprites alignés sur leur point d\'origine) ou "centre"' },
+        destination: { type: 'string', description: 'Dossier où écrire les planches (par défaut : ./planches)' },
+      },
+    },
+  },
+  {
+    name: 'importer_planche',
+    description: 'Réimporte une planche de sprites redessinée (PNG, éventuellement agrandie ou réduite par une IA) avec son JSON : '
+      + 'chaque case devient la nouvelle version de son image (recadrée, ramenée à la palette). Seules les images qui ont changé sont modifiées.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chemin: { type: 'string', description: 'Chemin de la planche .png' },
+        json: { type: 'string', description: 'Chemin du .json de la planche (par défaut : même nom que le .png)' },
+        couleur_joueur: FIT.couleur_joueur,
+        fond: { type: 'string', description: 'Couleur du fond à retirer (par défaut : celle de la planche), ou "aucun"' },
+        decoupe: { type: 'string', description: '"cellule" (par défaut : toute la case, le sprite peut grandir) ou "sprite" (taille d\'origine)' },
+      },
+      required: ['chemin'],
+    },
+  },
+  {
+    name: 'generer_planche',
+    description: 'Fait redessiner par le modèle d\'images de Gemini une planche entière d\'images d\'un fichier (16 par défaut, 64 au plus) selon une consigne, '
+      + 'puis réimporte chaque sprite (palette du jeu, couleur du joueur). Plus cohérent que generer_image image par image pour une animation ou une série. '
+      + 'Nécessite GEMINI_API_KEY. Vérifiez l\'aperçu renvoyé.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fichier: FICHIER,
+        description: { type: 'string', description: 'Consigne pour toute la planche (ex. "transforme ces porteurs en vikings, mêmes poses")' },
+        debut: { type: 'integer', description: 'Première image (position dans lister_images, 0 par défaut)' },
+        nombre: { type: 'integer', description: 'Nombre d\'images sur la planche (16 par défaut, 64 au plus)' },
+        style: { type: 'string', description: 'Indications de style supplémentaires (facultatif)' },
+        couleur_joueur: FIT.couleur_joueur,
+        enregistrer_brut: { type: 'string', description: 'Facultatif : dossier où enregistrer la planche envoyée, celle générée et le JSON' },
+      },
+      required: ['fichier', 'description'],
+    },
+  },
+  {
     name: 'annuler_modification',
     description: 'Remet une image à son état d\'origine (supprime sa modification).',
     inputSchema: { type: 'object', properties: { fichier: FICHIER, image: IMAGE }, required: ['fichier', 'image'] },
@@ -391,6 +445,7 @@ const TOOLS = [
 const INSTRUCTIONS = 'Atelier d\'assets Settlers II : outils pour voir et remplacer les images du jeu (sprites de personnages, bâtiments, décors, interface) '
   + 'et créer un pack pour Return to the Roots. Commencez par « etat ». L\'utilisateur doit avoir ouvert la page de l\'Atelier et chargé ses fichiers du jeu. '
   + 'Parcours type : lister_fichiers → lister_images ou planche_images → voir_image → generer_image (Gemini), importer_image ou dessiner_image → voir_image → exporter_pour_le_jeu. '
+  + 'Pour une série ou une animation : generer_planche (toute une planche d\'un coup), ou exporter_planches puis importer_planche après retouche. '
   + 'Les sprites sont petits (souvent 10 à 60 pixels) : gardez la taille et le point d\'origine des originaux sauf demande contraire.';
 
 const textResult = (text, images) => ({
@@ -408,6 +463,34 @@ async function readImageArg(a) {
   if (st.size > 30 * 1024 * 1024) throw new Error('image trop lourde (30 Mo maximum)');
   if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(file)) throw new Error('format non pris en charge (PNG, JPEG, WebP, GIF, BMP)');
   return (await fsp.readFile(file)).toString('base64');
+}
+
+function sheetPrompt(meta, description, a) {
+  const lines = [
+    'This image is a sprite sheet from the classic 1996 PC strategy game "The Settlers II" (' + [meta.category, meta.label].filter(Boolean).join(' — ') + '): '
+      + 'a grid of separate small sprites (often animation frames) on a flat magenta (#FF00FF) background.',
+    'Redraw every sprite of this sheet: ' + description,
+    'Keep EXACTLY the same layout: the same grid, the same number of sprites, each sprite at the same position and about the same size, the same pose and orientation as the sprite it replaces, frames of an animation consistent with each other.',
+    'Keep the art style of the game: low-resolution hand-painted pixel art, three-quarter top-down view, light from the top-left, muted natural colours.',
+    'Keep the flat solid magenta (#FF00FF) background between and around the sprites. No text, no labels, no grid lines, no frame, no drop shadow.',
+  ];
+  if (meta.types.includes('bitmap_player') && a.couleur_joueur !== 'aucune')
+    lines.push('Parts that show the owner\'s team colour (flags, banners, clothing trims) must be saturated pure blue (#2050FF); use no other strong blue.');
+  if (a.style) lines.push('Additional style notes: ' + a.style);
+  return lines.join('\n');
+}
+
+async function writeSheetFiles(dir, sheets) {
+  const written = [];
+  for (const s of sheets) {
+    const base = path.resolve(dir, s.name);
+    if (!base.startsWith(path.resolve(dir) + path.sep)) continue;
+    await fsp.mkdir(path.dirname(base), { recursive: true });
+    await fsp.writeFile(base + '.png', Buffer.from(s.png, 'base64'));
+    await fsp.writeFile(base + '.json', JSON.stringify(s.json));
+    written.push(base + '.png');
+  }
+  return written;
 }
 
 const handlers = {
@@ -457,6 +540,50 @@ const handlers = {
     if (ref.meta.type === 'bitmap_player' && fit.couleur_joueur === undefined) fit.couleur_joueur = 'bleu';
     const r = await page('importer_image', Object.assign({ fichier: a.fichier, image: a.image, donnees: gen.data, verbe: 'Génération (Gemini) pour' }, fit));
     return textResult('Image générée par ' + GEMINI_MODEL + ' puis adaptée au jeu. ' + r.text + saved + (gen.text ? '\nCommentaire du modèle : ' + gen.text.slice(0, 300) : ''), r.images);
+  },
+
+  async exporter_planches(a) {
+    const r = await page('exporter_planches', a, 600000);
+    const dir = path.resolve(expandHome(String(a.destination || 'planches')));
+    const written = await writeSheetFiles(dir, r.sheets);
+    const total = r.sheets.reduce((n, s) => n + s.count, 0);
+    const first = r.sheets[0];
+    const lines = r.sheets.slice(0, 40).map(s => '- ' + path.join(dir, s.name) + '.png (' + s.count + ' images, ' + s.width + '×' + s.height + ' px) + .json');
+    return textResult(r.sheets.length + ' planches (' + total + ' images) écrites dans ' + dir + ' :\n' + lines.join('\n')
+      + (r.sheets.length > 40 ? '\n… et ' + (r.sheets.length - 40) + ' autres.' : '')
+      + '\nRedessinez une planche en gardant la disposition et le fond, puis importer_planche avec son .png (le .json du même nom est trouvé automatiquement).'
+      + (first && first.png.length < 4e6 ? '\nAperçu ci-joint : ' + first.name + '.png' : ''),
+    first && first.png.length < 4e6 ? [first.png] : []);
+  },
+
+  async importer_planche(a) {
+    const pngPath = path.resolve(expandHome(String(a.chemin || '')));
+    const jsonPath = a.json ? path.resolve(expandHome(String(a.json))) : pngPath.replace(/\.[^./\\]+$/, '') + '.json';
+    const png = await fsp.readFile(pngPath).catch(() => { throw new Error('planche introuvable : ' + pngPath); });
+    const json = await fsp.readFile(jsonPath, 'utf8').catch(() => { throw new Error('JSON de la planche introuvable : ' + jsonPath); });
+    const r = await page('importer_planche', { png: png.toString('base64'), json: JSON.parse(json), couleur_joueur: a.couleur_joueur, fond: a.fond, decoupe: a.decoupe }, 600000);
+    return pageResult(r);
+  },
+
+  async generer_planche(a) {
+    if (!a.description) throw new Error('« description » manquante');
+    if (!geminiKey()) await geminiGenerate();
+    const sheet = await page('planche_generation', { fichier: a.fichier, debut: a.debut, nombre: a.nombre });
+    const gen = await geminiGenerate(sheetPrompt(sheet.meta, String(a.description), a), sheet.png);
+    let saved = '';
+    if (a.enregistrer_brut) {
+      const dir = path.resolve(expandHome(String(a.enregistrer_brut)));
+      await fsp.mkdir(dir, { recursive: true });
+      const stamp = sheet.meta.file.replace(/[\/\\]/g, '_') + '-' + (a.debut | 0);
+      await fsp.writeFile(path.join(dir, stamp + '-avant.png'), Buffer.from(sheet.png, 'base64'));
+      await fsp.writeFile(path.join(dir, stamp + '-genere.png'), Buffer.from(gen.data, 'base64'));
+      await fsp.writeFile(path.join(dir, stamp + '-genere.json'), JSON.stringify(sheet.json));
+      saved = '\nPlanches enregistrées dans ' + dir + ' (' + stamp + '-avant.png, -genere.png et -genere.json pour réimporter avec importer_planche)';
+    }
+    const hue = a.couleur_joueur !== undefined ? a.couleur_joueur : (sheet.meta.types.includes('bitmap_player') ? 'bleu' : undefined);
+    const r = await page('importer_planche', { png: gen.data, json: sheet.json, couleur_joueur: hue, verbe: 'Planche générée (Gemini)' }, 600000);
+    return textResult('Planche de ' + sheet.count + ' images de ' + sheet.meta.file + ' redessinée par ' + GEMINI_MODEL + ' et réimportée : ' + r.text + saved
+      + (gen.text ? '\nCommentaire du modèle : ' + gen.text.slice(0, 300) : ''), r.images);
   },
 
   async exporter_pour_le_jeu(a) {

@@ -54,11 +54,23 @@
           <span class="group-title">1. Extraire</span>
           <button id="zip" class="primary" disabled title="Toutes les images des fichiers cochés, classées par catégorie, avec pack.json">Pack de la sélection (.zip)</button>
           <button id="to-dir" hidden disabled title="Écrit le pack directement dans un dossier (Chrome, Edge)">Dans un dossier…</button>
+          <button id="sheets" disabled title="Les images des fichiers cochés sur des planches de sprites (.png + .json), à redessiner à la main ou par une IA">Planches de sprites (.zip)</button>
+          <details class="sheet-opts">
+            <summary class="small">Options des planches</summary>
+            <div class="row small">
+              <label>Images par planche <select id="sheet-per"><option value="16">16</option><option value="36">36</option><option value="64" selected>64</option><option value="100">100</option><option value="256">256</option><option value="0">toutes</option></select></label>
+              <label>Regrouper <select id="sheet-group"><option value="fichier" selected>par fichier</option><option value="tout">tout ensemble</option></select></label>
+              <label>Zoom <select id="sheet-zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select></label>
+              <label>Fond <select id="sheet-bg"><option value="#ff00ff" selected>magenta (pour une IA)</option><option value="transparent">transparent</option></select></label>
+              <label>Alignement <select id="sheet-align"><option value="origine" selected>point d'origine</option><option value="centre">centré en bas</option></select></label>
+            </div>
+          </details>
         </div>
         <div class="action-group">
           <span class="group-title">2. Retoucher</span>
           <span class="small">Bouton ✎ sur une image, ou :</span>
           <label class="btn" for="import-pack">Importer un pack retouché…<input id="import-pack" type="file" accept=".zip,application/zip"></label>
+          <label class="btn" for="import-sheets">Importer des planches…<input id="import-sheets" type="file" multiple accept=".zip,.png,.json,application/zip,image/png,application/json"></label>
         </div>
         <div class="action-group">
           <span class="group-title">3. Jouer</span>
@@ -158,5 +170,6 @@
 <script src="editor.js"></script>
 <script src="app.js"></script>
 <script src="bridge.js"></script>
+<script src="sheets.js"></script>
 </body>
 </html>

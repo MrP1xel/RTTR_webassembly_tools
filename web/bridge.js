@@ -468,6 +468,60 @@
       return { text: pack.log.join('\n'), files: pack.files.map(f => ({ path: f.path, data: b64(f.data) })), written: pack.written, missing: pack.missing, readme: a.gameReadme };
     },
 
+    // ---- Sprite sheets (sheets.js)
+    async exporter_planches(args) {
+      const a = app();
+      let list;
+      if (args.fichier) list = [a.findEntry(args.fichier)];
+      else if (args.categorie) {
+        const q = String(args.categorie).toLowerCase();
+        list = a.entries.filter(e => e.category === q || a.catById(e.category).name.toLowerCase().includes(q));
+        if (!list.length) throw new Error('aucun fichier dans la catégorie « ' + args.categorie + ' »');
+      } else list = a.entries.slice();
+      const sheets = await S2Sheets.build(list, {
+        perSheet: args.par_planche === undefined ? 64 : args.par_planche | 0, zoom: args.zoom | 0 || 2,
+        background: args.fond || '#ff00ff', align: args.alignement || 'origine', group: args.regrouper || 'fichier',
+      });
+      if (!sheets.length) throw new Error('aucune image modifiable dans ces fichiers');
+      activity('Planches : ' + sheets.length + ' (' + sheets.reduce((n, s) => n + s.count, 0) + ' images)');
+      return { sheets: sheets.map(s => ({ name: s.name, count: s.count, width: s.width, height: s.height, png: b64(s.png), json: s.json })) };
+    },
+
+    /** One sheet sized for an image model (about 1024 px), from a range of images of a file */
+    async planche_generation(args) {
+      const a = app();
+      const entry = a.findEntry(args.fichier);
+      const sheets = await S2Sheets.build([entry], {
+        perSheet: 0, range: { start: Math.max(0, args.debut | 0), count: Math.max(1, Math.min(64, args.nombre | 0 || 16)) },
+        zoom: 0, maxSide: 1024, background: '#ff00ff', align: args.alignement || 'origine',
+      });
+      if (!sheets.length) throw new Error('aucune image modifiable dans ' + entry.path + ' à partir de ' + (args.debut | 0));
+      const s = sheets[0];
+      const types = Array.from(new Set(s.json.cells.map(c => c.t)));
+      return { png: b64(s.png), json: s.json, count: s.count, meta: { file: entry.path, label: entry.label || '', category: a.catById(entry.category).name, types } };
+    },
+
+    async importer_planche(args) {
+      const a = app();
+      const json = typeof args.json === 'string' ? JSON.parse(args.json) : args.json;
+      const r = await S2Sheets.importSheet(unb64(args.png), json, { couleur_joueur: args.couleur_joueur, fond: args.fond, decoupe: args.decoupe });
+      activity((args.verbe || 'Import de planche') + ' : ' + r.changed + ' images modifiées');
+      // Preview of the result: the same images, as they are now
+      const items = [];
+      for (const cell of json.cells.slice(0, 100)) {
+        try {
+          const entry = a.findEntry(cell.s), info = await a.infoOf(entry), { rel, asset } = a.assetOf(entry, info, cell.i);
+          items.push({ entry, info, rel, asset, img: await a.imageOf(entry, info, rel) });
+        } catch (e) { /* reported below */ }
+      }
+      const view = items.length ? await S2Sheets.draw(items, { zoom: 0, maxSide: 768, background: '#3a3125' }) : null;
+      return {
+        text: r.changed + ' images modifiées, ' + r.unchanged + ' inchangées' + (r.empty ? ', ' + r.empty + ' cases vides ignorées' : '')
+          + (r.errors.length ? '\nErreurs : ' + r.errors.slice(0, 10).join(' ; ') : '') + (view ? '\nAperçu ci-joint : ces images telles qu\'elles sont maintenant dans l\'Atelier.' : ''),
+        images: view ? [b64(view.png)] : [], changed: r.changed,
+      };
+    },
+
     async ouvrir_dans_editeur(args) {
       const r = await resolveAsset(args);
       await r.a.openEditor(r.entry, r.rel);
@@ -528,6 +582,6 @@
     });
   }
 
-  window.S2Bridge = { commands, quantize, fitImage };
+  window.S2Bridge = { commands, quantize, fitImage, parseHue };
   connect();
 })();
