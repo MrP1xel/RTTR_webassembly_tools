@@ -71,6 +71,7 @@
           <span class="small">Bouton ✎ sur une image, ou :</span>
           <label class="btn" for="import-pack">Importer un pack retouché…<input id="import-pack" type="file" accept=".zip,application/zip"></label>
           <label class="btn" for="import-sheets">Importer des planches…<input id="import-sheets" type="file" multiple accept=".zip,.png,.json,application/zip,image/png,application/json"></label>
+          <button id="restyle-open" disabled title="Met en volume les personnages, bâtiments et décors des fichiers cochés : relief, lumière en paliers, contours, palette du jeu">Style iso pixel…</button>
         </div>
         <div class="action-group">
           <span class="group-title">3. Jouer</span>
@@ -164,6 +165,46 @@
   </div>
 </div>
 
+<!-- Style iso pixel (restyle.js) -->
+<div id="restyle" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rs-title">
+  <div class="box rs-box">
+    <h2 id="rs-title">Style iso pixel</h2>
+    <p class="small">Donne du volume aux images : relief calculé depuis leur forme, lumière en paliers, contour sombre côté ombre et
+      reflet côté lumière. Les couleurs restent celles de la palette du jeu, la couleur du joueur reste la couleur du joueur.
+      La taille et le point d'origine des images ne changent pas : la vue de Settlers II et les animations sont gardées.</p>
+    <div class="rs-grid">
+      <label for="rs-volume">Volume <output id="rs-volume-v"></output></label>
+      <input id="rs-volume" type="range" min="1" max="8" step="1">
+      <label for="rs-force">Force de la lumière <output id="rs-force-v"></output></label>
+      <input id="rs-force" type="range" min="0.2" max="1.6" step="0.1">
+      <label for="rs-light">Lumière venant</label>
+      <select id="rs-light"><option value="haut-gauche">d'en haut à gauche</option><option value="haut">d'en haut</option><option value="haut-droite">d'en haut à droite</option></select>
+      <label for="rs-steps">Paliers de lumière</label>
+      <select id="rs-steps"><option value="3">3 (marqués)</option><option value="4">4</option><option value="5">5 (doux)</option></select>
+    </div>
+    <div class="row small">
+      <label class="opt"><input type="checkbox" id="rs-outline"> Contour côté ombre</label>
+      <label class="opt"><input type="checkbox" id="rs-rim"> Reflet côté lumière</label>
+      <button id="rs-reset" class="mini">Réglages par défaut</button>
+    </div>
+    <div class="row small">
+      <label for="rs-sample">Aperçu sur</label>
+      <select id="rs-sample" class="rs-sample"></select>
+    </div>
+    <div id="rs-preview" class="rs-preview"></div>
+    <p class="small">Chaque paire : l'image d'origine, puis convertie. La conversion part toujours des images d'origine et remplace les retouches
+      déjà faites sur les fichiers convertis.</p>
+    <div class="row small">
+      <label class="opt"><input type="checkbox" id="rs-all"> Inclure l'interface et les illustrations</label>
+      <label class="opt"><input type="checkbox" id="rs-export" checked> Exporter le pack pour le jeu à la fin</label>
+    </div>
+    <div class="row">
+      <button id="rs-close">Fermer</button>
+      <button id="rs-run" class="primary" style="margin-left:auto" disabled>Convertir</button>
+    </div>
+  </div>
+</div>
+
 <script src="categories.js"></script>
 <script src="zip.js"></script>
 <script src="store.js"></script>
@@ -171,5 +212,6 @@
 <script src="app.js"></script>
 <script src="bridge.js"></script>
 <script src="sheets.js"></script>
+<script src="restyle.js"></script>
 </body>
 </html>

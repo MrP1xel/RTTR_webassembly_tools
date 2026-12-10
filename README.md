@@ -198,6 +198,28 @@ Retouchez les PNG du pack (en gardant leur nom), puis **Importer un pack retouch
 `.zip` peut être recompressé et le pack placé dans un sous-dossier ; `pack.json` doit rester présent. Les couleurs
 hors palette seront remplacées par la plus proche à l'export.
 
+#### Style iso pixel (conversion automatique)
+
+**Style iso pixel…** convertit d'un coup toutes les images des fichiers cochés :
+
+- **volume** : un relief est calculé à partir de la forme de chaque image (distance à son contour), puis éclairé ;
+- **lumière en paliers** (3, 4 ou 5), venant d'en haut à gauche, d'en haut ou d'en haut à droite, avec sa force ;
+- **contour sombre** côté ombre et **reflet** côté lumière (chacun désactivable) ;
+- les couleurs restent celles de la **palette du jeu**, et la **couleur du joueur** reste la couleur du joueur (ses
+  4 nuances suivent la lumière) ;
+- la **taille** et le **point d'origine** ne changent pas : la vue de Settlers II, les animations et l'assemblage
+  des personnages (corps et têtes des `.BOB`) sont gardés.
+
+La fenêtre montre un **aperçu avant / après** sur 8 images du fichier choisi, mis à jour à chaque réglage. Les
+réglages sont gardés dans le navigateur.
+
+Par défaut, seuls les fichiers **Personnages**, **Bâtiments** et **Paysage et décors** cochés sont convertis
+(case « Inclure l'interface et les illustrations » pour les autres). Les ombres, et les images sans transparence
+(textures du terrain, écrans), sont laissées telles quelles. La conversion part toujours des images d'origine :
+elle remplace les retouches déjà faites sur les fichiers convertis, et on peut la relancer avec d'autres réglages.
+Avec « Exporter le pack pour le jeu à la fin », `rttr-pack-images.zip` est créé tout de suite : il s'installe dans
+le jeu par **Options › Pack d'images › Installer un pack…**.
+
 #### Images modifiées
 
 Les modifications sont gardées dans le navigateur (IndexedDB) et retrouvées à la visite suivante.
@@ -417,6 +439,7 @@ Autres versions des bibliothèques : `LIBSIEDLER2_REF=master LIBUTIL_REF=master 
 | `editor.js`, `categories.js`, `zip.js`, `store.js` | Éditeur, classement, lecture/écriture .zip, stockage des modifications |
 | `worker.js` | Worker qui exécute le module WebAssembly |
 | `sheets.js` | Planches de sprites (export, réimport) |
+| `restyle.js` | Style iso pixel (conversion automatique des images) |
 | `bridge.js`, `mcp-server.mjs` | Pont et serveur MCP pour les assistants IA |
 | `s2extract.js`, `s2extract.wasm` | L'extracteur (~400 Ko) |
 | `VERSION.txt` | Versions compilées |

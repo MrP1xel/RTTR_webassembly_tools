@@ -1107,6 +1107,14 @@
     edits: () => EditStore.all(),
     selected: () => selected(),
     refresh: () => { updateEditsLink(); return afterEdit(); },
+    // Batch area (progress, text, journal, Cancel button), for other modules (restyle.js)
+    batch: {
+      start: () => { startBatch(); entries.forEach(e => e.el && e.el.classList.remove('done', 'failed')); },
+      end: () => endBatch(),
+      log: t => log(t),
+      get cancelled() { return cancelled; },
+      get running() { return batchRunning; },
+    },
   };
 
   // Test hook for automated checks

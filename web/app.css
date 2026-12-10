@@ -138,3 +138,16 @@ button.danger{border-color:var(--err)!important;color:var(--err)}
 .sheet-opts .row{margin-top:6px}
 .sheet-opts label{display:inline-flex;gap:6px;align-items:center}
 .sheet-opts select{min-height:32px;padding:3px 8px}
+
+/* Style iso pixel (restyle.js) */
+.rs-box{width:min(900px,100%);overflow:auto}
+.rs-box h2{font-size:20px}
+.rs-box p{margin:0}
+.rs-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 14px;align-items:center;font-size:14px}
+.rs-grid output{color:var(--gold);font-variant-numeric:tabular-nums;margin-left:6px}
+.rs-grid input[type=range]{width:100%;accent-color:var(--gold)}
+.rs-sample{flex:1;min-width:0}
+.rs-preview{display:flex;flex-wrap:wrap;gap:10px;min-height:120px;padding:10px;background:var(--panel2);border:1px solid #ffffff10;border-radius:8px;align-items:flex-end}
+.rs-pair{display:flex;gap:4px;align-items:flex-end}
+.rs-pair canvas{image-rendering:pixelated;border-radius:3px}
+@media (max-width:600px){.rs-grid{grid-template-columns:1fr}}

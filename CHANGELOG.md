@@ -3,6 +3,16 @@
 Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.5] — 2026-12-10 — Style iso pixel
+
+### Ajouté
+- **Style iso pixel…** (étape « 2. Retoucher ») : conversion automatique des images des fichiers cochés
+  (personnages, bâtiments, paysage ; interface et illustrations en option). Relief calculé depuis la forme de
+  chaque image, lumière en 3 à 5 paliers (direction et force réglables), contour sombre côté ombre et reflet côté
+  lumière. Palette du jeu et couleur du joueur respectées, taille et point d'origine inchangés.
+- Aperçu avant / après sur 8 images, mis à jour à chaque réglage ; réglages gardés dans le navigateur.
+- Option « Exporter le pack pour le jeu à la fin » : `rttr-pack-images.zip` prêt à installer dans RTTR.
+
 ## [1.4] — 2026-12-09 — Planches de sprites
 
 ### Ajouté
