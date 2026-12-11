@@ -130,17 +130,30 @@ async function pump() {
 
 onmessage = e => { queue.push(e.data); pump(); };
 
-try {
-  importScripts('s2extract.js');
-  createS2Extract({
+// Folder of the page files. Set by the page when it starts this worker from a copy (blob: URL)
+const BASE = self.S2_BASE || self.location.href;
+
+// Some web servers send .js files as text/plain (e.g. Python's http.server on Windows): the browser then refuses
+// importScripts. Fall back to downloading the script and running it from a blob with the right type.
+async function loadScript(name) {
+  const url = new URL(name, BASE).href;
+  try { importScripts(url); return; } catch (e) { /* retry below */ }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(name + ' : HTTP ' + res.status + ' (le fichier est-il à côté de index.html ?)');
+  const blobUrl = URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
+  try { importScripts(blobUrl); } finally { URL.revokeObjectURL(blobUrl); }
+}
+
+(async () => {
+  await loadScript('s2extract.js');
+  return createS2Extract({
+    locateFile: p => new URL(p, BASE).href, // the .wasm next to s2extract.js, whatever the worker's own URL
     print: () => {},
     printErr: t => console.debug('[s2extract]', t),
-  }).then(m => {
-    Module = m;
-    for (const d of [IN, OUT, PAL, JOBS]) Module.FS.mkdirTree(d);
-    postMessage({ type: 'ready', version: Module.UTF8ToString(Module._s2x_version()) });
-    pump();
-  }, err => postMessage({ type: 'fatal', message: String(err) }));
-} catch (e) {
-  postMessage({ type: 'fatal', message: String(e) });
-}
+  });
+})().then(m => {
+  Module = m;
+  for (const d of [IN, OUT, PAL, JOBS]) Module.FS.mkdirTree(d);
+  postMessage({ type: 'ready', version: Module.UTF8ToString(Module._s2x_version()) });
+  pump();
+}, err => postMessage({ type: 'fatal', message: String((err && err.message) || err) }));

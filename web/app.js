@@ -26,22 +26,57 @@
   const pending = new Map();
   const nWorkers = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
+  let paletteMsg = null;       // last palette choice, also sent to workers started later
+  let workerError = '';       // why the extractor could not start, shown again where it matters
+  let workerBlobSource = null; // worker.js as a blob URL, for servers that send .js files as text/plain
+
+  function workerFailed(msg) {
+    if (readyCount > 0) return;
+    workerError = msg;
+    setStatus('Impossible de charger l\'extracteur WebAssembly : ' + msg
+      + '\nVérifiez que la page est servie depuis le dossier qui contient index.html, worker.js, s2extract.js et s2extract.wasm.', true);
+  }
+
+  /** Starts the worker of a slot: from worker.js, or from a copy of it if the browser refused the file */
+  async function createWorker(slot, fromBlob) {
+    let w;
+    if (fromBlob) {
+      if (!workerBlobSource) {
+        const res = await fetch('worker.js');
+        if (!res.ok) throw new Error('worker.js : HTTP ' + res.status);
+        const base = new URL('.', location.href).href;
+        workerBlobSource = URL.createObjectURL(new Blob(['self.S2_BASE = ' + JSON.stringify(base) + ';\n' + await res.text()], { type: 'text/javascript' }));
+      }
+      w = new Worker(workerBlobSource);
+    } else w = new Worker('worker.js');
+    slot.w = w;
+    if (paletteMsg) w.postMessage(paletteMsg);
+    let started = false;
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.type === 'ready') {
+        started = true;
+        if (++readyCount === 1) { setStatus('Extracteur prêt (' + m.version + ').'); updateButtons(); }
+      } else if (m.type === 'fatal') {
+        workerFailed(m.message);
+      } else if (m.type === 'result') {
+        const p = pending.get(m.id);
+        if (p) { pending.delete(m.id); p(m); }
+      }
+    };
+    w.onerror = e => {
+      e.preventDefault();
+      // The browser may refuse worker.js itself (wrong content type): retry once from a copy
+      if (!started && !fromBlob) { w.terminate(); createWorker(slot, true).catch(err => workerFailed(err.message)); }
+      else workerFailed((e && e.message) || 'erreur du worker');
+    };
+  }
+
   function startWorkers() {
     for (let i = 0; i < nWorkers; i++) {
-      const w = new Worker('worker.js');
-      w.onmessage = e => {
-        const m = e.data;
-        if (m.type === 'ready') {
-          if (++readyCount === 1) { setStatus('Extracteur prêt (' + m.version + ').'); updateButtons(); }
-        } else if (m.type === 'fatal') {
-          setStatus('Impossible de charger l\'extracteur WebAssembly : ' + m.message, true);
-        } else if (m.type === 'result') {
-          const p = pending.get(m.id);
-          if (p) { pending.delete(m.id); p(m); }
-        }
-      };
-      w.onerror = e => setStatus('Erreur du worker : ' + (e.message || e), true);
-      workers.push({ w, busy: 0 });
+      const slot = { w: null, busy: 0 };
+      workers.push(slot);
+      createWorker(slot, false).catch(err => workerFailed(err.message));
     }
   }
 
@@ -180,7 +215,8 @@
     $('main').hidden = false;
     const counts = S2_CATEGORIES.map(c => [c, entries.filter(e => e.category === c.id).length]).filter(([, n]) => n);
     setStatus(entries.length + ' fichiers reconnus (' + fmtSize(entries.reduce((s, e) => s + e.size, 0)) + ') : '
-      + counts.map(([c, n]) => c.name.toLowerCase() + ' ' + n).join(', ') + '.');
+      + counts.map(([c, n]) => c.name.toLowerCase() + ' ' + n).join(', ') + '.'
+      + (workerError ? '\nAttention : l\'extracteur WebAssembly n\'a pas pu démarrer (' + workerError + ').' : ''), !!workerError);
     updateButtons();
     updateEditsLink();
   }
@@ -232,7 +268,10 @@
     paletteColors = null;
     const path = $('palette').value;
     const p = palettes.find(x => x.path === path);
-    const send = data => workers.forEach(s => s.w.postMessage({ type: 'palette', name: path ? baseOf(path) : '', data }));
+    const send = data => {
+      paletteMsg = { type: 'palette', name: path ? baseOf(path) : '', data };
+      workers.forEach(s => { if (s.w) s.w.postMessage(paletteMsg); });
+    };
     if (!p) { send(null); return Promise.resolve(); }
     return p.file.arrayBuffer().then(send);
   }
@@ -363,7 +402,15 @@
   function refreshPreview() { if (current) preview(current); }
 
   async function preview(entry) {
-    if (readyCount === 0) return;
+    if (readyCount === 0) {
+      $('preview-head').hidden = true;
+      $('gallery').innerHTML = '<p class="empty"></p>';
+      $('gallery').firstChild.textContent = workerError
+        ? 'L\'extracteur WebAssembly n\'a pas pu démarrer, les images ne peuvent pas être lues :\n' + workerError
+          + '\n\nVérifiez que la page est servie depuis le dossier qui contient index.html, worker.js, s2extract.js et s2extract.wasm, puis rechargez-la.'
+        : 'L\'extracteur WebAssembly est encore en cours de chargement… Réessayez dans un instant.';
+      return;
+    }
     showingEdits = false;
     current = entry;
     entries.forEach(e => e.el && e.el.classList.toggle('active', e === entry));

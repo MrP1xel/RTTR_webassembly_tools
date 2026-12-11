@@ -3,6 +3,15 @@
 Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.4.1] — 2026-12-11
+
+### Corrigé
+- Avec certains serveurs web (notamment `python -m http.server` sous Windows, qui envoie les `.js` comme du
+  texte), le module WebAssembly ne démarrait pas : la liste des fichiers s'affichait mais cliquer sur un fichier
+  ne montrait rien. Le worker et le module sont maintenant rechargés autrement si le navigateur les refuse.
+- Si l'extracteur ne peut vraiment pas démarrer (fichier manquant…), un message explique pourquoi, en haut de la
+  page et à la place de la galerie, au lieu de ne rien afficher.
+
 ## [1.4] — 2026-12-09 — Planches de sprites
 
 ### Ajouté
