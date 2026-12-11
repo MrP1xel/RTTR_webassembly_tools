@@ -1,4 +1,4 @@
-RTTR_webassembly_tools 0779699
+RTTR_webassembly_tools d48473a
 libsiedler2 62d848dfcfc9d6be715953377b838ac24f995106
 libutil cfde181c3ec73782cfc8f7c510e721913fb81fae
 libendian e8a66d90961487cc30d1885d8ead345e14bbd733
