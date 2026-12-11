@@ -150,3 +150,15 @@ button.danger{border-color:var(--err)!important;color:var(--err)}
 .relief-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:6px}
 .relief-pair{display:flex;gap:8px;align-items:center;justify-content:center;padding:8px;border-radius:6px;min-height:110px}
 .relief-pair canvas{image-rendering:pixelated}
+#ingame{z-index:20}
+.ingame-box{width:min(96vw,1100px)}
+.ingame-box h2{font-size:17px;word-break:break-all}
+.ig-controls label{display:inline-flex;gap:6px;align-items:center}
+.ig-controls input[type=number]{width:60px}
+.ig-scenes{display:flex;flex-wrap:wrap;gap:16px;overflow:auto;justify-content:center;min-height:0}
+.ig-scenes figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.ig-scenes canvas{image-rendering:pixelated;border:1px solid var(--line);border-radius:4px;max-width:100%}
+.ig-scenes figcaption{font-size:13px;color:var(--muted)}
+button.relief-pair{border:1px solid transparent;cursor:zoom-in;min-height:110px}
+button.relief-pair:hover{border-color:var(--gold)}
+.tile .tools{flex-wrap:wrap}

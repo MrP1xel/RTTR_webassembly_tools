@@ -96,12 +96,18 @@
 
   // ------------------------------------------------------------------------------------------------------------
   // PNG helpers
+  let decodeCanvas = null, decodeCtx = null; // reused: creating a canvas per image is slow
   async function decodePng(bytes) {
     const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const c = new OffscreenCanvas(bmp.width, bmp.height);
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(bmp, 0, 0);
-    return { w: bmp.width, h: bmp.height, rgba: ctx.getImageData(0, 0, bmp.width, bmp.height).data };
+    if (!decodeCanvas || decodeCanvas.width < bmp.width || decodeCanvas.height < bmp.height) {
+      decodeCanvas = new OffscreenCanvas(Math.max(bmp.width, decodeCanvas ? decodeCanvas.width : 0, 256), Math.max(bmp.height, decodeCanvas ? decodeCanvas.height : 0, 256));
+      decodeCtx = decodeCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    const w = bmp.width, h = bmp.height;
+    decodeCtx.clearRect(0, 0, w, h);
+    decodeCtx.drawImage(bmp, 0, 0);
+    bmp.close();
+    return { w, h, rgba: decodeCtx.getImageData(0, 0, w, h).data };
   }
   async function encodePng(w, h, rgba) {
     const c = new OffscreenCanvas(w, h);
@@ -285,11 +291,6 @@
 
   // ------------------------------------------------------------------------------------------------------------
   // File list, by category
-  function editCount(entry) {
-    let n = 0;
-    for (const r of EditStore.all()) if (r.source.toUpperCase() === entry.path.toUpperCase()) n++;
-    return n;
-  }
 
   function buildList() {
     const list = $('list');
@@ -339,9 +340,12 @@
   }
 
   function updateBadges() {
+    // One pass over the edits (not one per file: that was slow with thousands of edits)
+    const counts = new Map();
+    for (const r of EditStore.all()) { const k = r.source.toUpperCase(); counts.set(k, (counts.get(k) || 0) + 1); }
     for (const e of entries) {
       if (!e.badge) continue;
-      const n = editCount(e);
+      const n = counts.get(e.path.toUpperCase()) || 0;
       e.badge.hidden = !n;
       e.badge.textContent = n + ' modif.';
     }
@@ -529,7 +533,10 @@
       const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = '✎'; ed.title = 'Modifier cette image';
       ed.setAttribute('aria-label', 'Modifier ' + baseOf(rel));
       ed.addEventListener('click', () => editAsset(entry, info, rel));
-      tools.appendChild(ed);
+      const ig = document.createElement('button'); ig.type = 'button'; ig.textContent = '🎮'; ig.title = 'Aperçu en jeu (original / modifié)';
+      ig.setAttribute('aria-label', 'Aperçu en jeu de ' + baseOf(rel));
+      ig.addEventListener('click', () => S2InGame.open({ entry, info, rel }));
+      tools.append(ed, ig);
     }
     tile.append(box, cap, tools);
     if (shown.rec) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'modifié'; tile.appendChild(b); }
@@ -546,6 +553,8 @@
     $('viewer-dl').href = url; $('viewer-dl').download = pngName(entry, rel);
     $('viewer-edit').hidden = !asset;
     $('viewer-edit').onclick = () => { closeViewer(); editAsset(entry, currentInfo, rel); };
+    $('viewer-ingame').hidden = !asset;
+    $('viewer-ingame').onclick = () => { closeViewer(); S2InGame.open({ entry, info: currentInfo, rel }); };
     $('viewer').hidden = false;
     $('viewer-close').focus();
   }
@@ -584,6 +593,7 @@
       palette,
       original: { w: orig.w, h: orig.h, nx: m.nx, ny: m.ny, rgba: orig.rgba },
       downloadName: pngName(entry, rel),
+      context: { entry, info, rel },
       onSave: async e => {
         await EditStore.put({ key, source: entry.path, item: asset.item, file: rel, type: m.type, w: e.w, h: e.h, nx: e.nx, ny: e.ny, rgba: e.rgba.buffer });
         afterEdit();
@@ -631,6 +641,12 @@
     g.appendChild(top);
     const bySource = new Map();
     for (const r of recs) { if (!bySource.has(r.source)) bySource.set(r.source, []); bySource.get(r.source).push(r); }
+    let shownEdits = 0;
+    if (recs.length > MAX_TILES) {
+      const p = document.createElement('p'); p.className = 'small';
+      p.textContent = recs.length + ' images modifiées : aperçu des ' + MAX_TILES + ' premières (toutes sont exportées).';
+      g.appendChild(p);
+    }
     for (const [source, list] of bySource) {
       const sec = document.createElement('div'); sec.className = 'group';
       const h = document.createElement('h3');
@@ -639,6 +655,7 @@
       sec.appendChild(h);
       const grid = document.createElement('div'); grid.className = 'grid';
       for (const r of list) {
+        if (++shownEdits > MAX_TILES) break;
         const url = blobUrl(await encodePng(r.w, r.h, r.rgba), 'image/png');
         const tile = document.createElement('div'); tile.className = 'tile edited';
         const box = document.createElement('button'); box.type = 'button'; box.className = 'img checker';
@@ -1121,18 +1138,28 @@
   }
 
   /** Saves an edit (removes it if the image is back to the original); shows the file */
+  /**
+   * Saves an edit (removes it if the image is back to the original); shows the file.
+   * opts.quiet: no display update (call refresh() at the end); opts.original: the decoded original image, if the
+   * caller has it; opts.batch: {put: [], removed: []} collects the changes for one EditStore.putMany() later.
+   */
   async function saveEdit(entry, info, rel, img, opts) {
+    opts = opts || {};
     const a = info.assets.get(rel), m = a.meta;
     const key = EditStore.key(entry.path, a.item);
-    const orig = await decodePng(info.files.get(rel));
+    const orig = opts.original || await decodePng(info.files.get(rel));
     const same = img.w === orig.w && img.h === orig.h && img.nx === m.nx && img.ny === m.ny
       && img.rgba.length === orig.rgba.length && img.rgba.every((v, i) => v === orig.rgba[i]);
-    if (same) await EditStore.remove(key);
-    else await EditStore.put({ key, source: entry.path, item: a.item, file: rel, type: m.type, w: img.w, h: img.h, nx: img.nx, ny: img.ny, rgba: new Uint8ClampedArray(img.rgba).buffer });
-    if (!(opts && opts.quiet)) {
-      if (current !== entry) await preview(entry); else await afterEdit();
+    const rec = same ? null : { key, source: entry.path, item: a.item, file: rel, type: m.type, w: img.w, h: img.h, nx: img.nx, ny: img.ny, rgba: new Uint8ClampedArray(img.rgba).buffer };
+    if (opts.batch) {
+      if (same) { if (EditStore.has(key)) opts.batch.removed.push(key); } else opts.batch.put.push(rec);
+      return !same;
     }
-    updateEditsLink();
+    if (same) await EditStore.remove(key); else await EditStore.put(rec);
+    if (!opts.quiet) {
+      if (current !== entry) await preview(entry); else await afterEdit();
+      updateEditsLink();
+    }
     return !same;
   }
 

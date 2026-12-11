@@ -50,6 +50,15 @@ const EditStore = (() => {
       mem.set(rec.key, rec);
       try { await tx('readwrite', s => s.put(rec)); } catch (e) { console.warn('IndexedDB', e); }
     },
+    /** Writes many records in one transaction (much faster than one put each); removes the keys in `removed` */
+    async putMany(recs, removed) {
+      const now = Date.now();
+      for (const r of recs) { r.time = now; mem.set(r.key, r); }
+      for (const k of removed || []) mem.delete(k);
+      try {
+        await tx('readwrite', s => { for (const r of recs) s.put(r); for (const k of removed || []) s.delete(k); });
+      } catch (e) { console.warn('IndexedDB', e); }
+    },
     async remove(key) {
       mem.delete(key);
       try { await tx('readwrite', s => s.delete(key)); } catch (e) { console.warn('IndexedDB', e); }

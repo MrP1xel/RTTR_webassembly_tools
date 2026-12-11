@@ -404,6 +404,8 @@ const S2Editor = (() => {
 
   function onKey(ev) {
     if (!st) return;
+    const ig = document.getElementById('ingame');
+    if (ig && !ig.hidden) return; // the in-game preview is on top: keys are for it
     if (ev.target.tagName === 'INPUT' && ev.target.type !== 'checkbox') return;
     const k = ev.key.toLowerCase();
     if ((ev.ctrlKey || ev.metaKey) && k === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
@@ -474,6 +476,11 @@ const S2Editor = (() => {
       syncInputs(); render();
     });
     $('ed-relief-open').addEventListener('click', openRelief);
+    // In-game preview of the current state (including a relief preview being adjusted)
+    $('ed-ingame').addEventListener('click', () => {
+      if (!st.context) return;
+      S2InGame.open(Object.assign({}, st.context, { current: { w: st.w, h: st.h, nx: st.nx, ny: st.ny, rgba: st.data.slice() } }));
+    });
     $('ed-relief-apply').addEventListener('click', () => closeRelief(true));
     $('ed-relief-cancel').addEventListener('click', () => closeRelief(false));
     $('ed-cancel').addEventListener('click', () => close());
@@ -498,7 +505,7 @@ const S2Editor = (() => {
       st = {
         type: opts.type, w: opts.w, h: opts.h, nx: opts.nx || 0, ny: opts.ny || 0,
         data: new Uint8ClampedArray(opts.rgba), palette: opts.palette, original: opts.original,
-        onSave: opts.onSave, onRevert: opts.onRevert, downloadName: opts.downloadName || 'image.png',
+        onSave: opts.onSave, onRevert: opts.onRevert, downloadName: opts.downloadName || 'image.png', context: opts.context,
         undo: [], redo: [], dirty: false, tool: 'pencil', size: +$('ed-size').value || 1, zoom: 4,
         src: document.createElement('canvas'), snapCache: new Map(), drag: null,
       };

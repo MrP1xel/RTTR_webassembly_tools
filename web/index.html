@@ -107,6 +107,7 @@
       <label class="opt small">Zoom <select id="viewer-zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select></label>
       <a id="viewer-dl" class="btn" download>Télécharger le PNG</a>
       <button id="viewer-edit">✎ Modifier</button>
+      <button id="viewer-ingame">🎮 Aperçu en jeu</button>
       <button id="viewer-close" style="margin-left:auto">Fermer</button>
     </div>
   </div>
@@ -138,6 +139,31 @@
       <button id="relief-close" style="margin-left:auto">Fermer</button>
       <button id="relief-apply" class="primary">Appliquer à la sélection</button>
     </div>
+  </div>
+</div>
+
+<!-- In-game preview -->
+<div id="ingame" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="ig-title">
+  <div class="box ingame-box">
+    <h2 id="ig-title">Aperçu en jeu</h2>
+    <div class="row small ig-controls">
+      <label>Terrain <select id="ig-terrain"></select></label>
+      <label>Joueur <select id="ig-player"></select></label>
+      <label>Taille <select id="ig-zoom"><option value="1">×1 (réelle)</option><option value="2" selected>×2</option><option value="3">×3</option><option value="4">×4</option></select></label>
+      <label><input type="checkbox" id="ig-shadow" checked> Ombre</label>
+      <label><input type="checkbox" id="ig-animate"> Animer</label>
+      <label>images <input type="number" id="ig-frames" min="2" max="32" value="8"></label>
+      <label>par s <input type="number" id="ig-fps" min="1" max="30" value="8"></label>
+      <span id="ig-frames-info"></span>
+    </div>
+    <div class="ig-scenes">
+      <figure><canvas id="ig-orig"></canvas><figcaption>Original</figcaption></figure>
+      <figure id="ig-mod-box"><canvas id="ig-mod"></canvas><figcaption>Modifié</figcaption></figure>
+    </div>
+    <p id="ig-note" class="small"></p>
+    <p class="small">Comme dans Return to the Roots : couleur du joueur appliquée, ombre noire à 25 %, sprite posé sur son point d'origine. Le terrain est une approximation.
+      « Animer » fait défiler cette image et les suivantes du fichier.</p>
+    <div class="row"><button id="ig-close" style="margin-left:auto">Fermer</button></div>
   </div>
 </div>
 
@@ -199,6 +225,7 @@
       <button id="ed-download" class="mini">Télécharger le PNG</button>
       <button id="ed-original" class="mini">Image d'origine</button>
       <button id="ed-relief-open" class="mini" title="Donner du volume et de la lumière à l'image">✨ Relief 3D…</button>
+      <button id="ed-ingame" class="mini" title="Voir l'image comme dans le jeu, avant / après">🎮 Aperçu en jeu</button>
       <span class="grow"></span>
       <button id="ed-cancel">Fermer</button>
       <button id="ed-save" class="primary">Enregistrer</button>
@@ -215,5 +242,6 @@
 <script src="sheets.js"></script>
 <script src="relief.js"></script>
 <script src="relief-ui.js"></script>
+<script src="ingame.js"></script>
 </body>
 </html>

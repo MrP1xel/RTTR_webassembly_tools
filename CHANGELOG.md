@@ -3,6 +3,23 @@
 Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.6] — 2026-12-11 — Aperçu en jeu, vitesse
+
+### Ajouté
+- **Aperçu en jeu** (🎮) : original et version modifiée côte à côte comme le jeu les dessine, couleur du joueur
+  (calcul de RTTR), ombre à 25 %, point d'origine, terrain au choix, taille réelle ou agrandie, animation des images
+  suivantes. Depuis une image, l'aperçu agrandi, l'éditeur (état en cours, relief compris) et la fenêtre du relief.
+
+### Amélioré
+- **Relief 3D sur la sélection environ 8 fois plus rapide** (6 000 sprites : 39 s → 5 s) : écriture groupée des
+  modifications (une transaction par fichier), image d'origine décodée une seule fois, décodage en parallèle, fichier
+  suivant extrait pendant le traitement, liste des fichiers mise à jour une seule fois.
+- La liste « Images modifiées » se limite aux 800 premières vignettes quand il y en a des milliers.
+
+### Corrigé
+- Les badges « n modif. » de la liste parcouraient toutes les modifications pour chaque fichier (lent avec des
+  milliers de modifications).
+
 ## [1.5] — 2026-12-11 — Relief 3D
 
 ### Ajouté

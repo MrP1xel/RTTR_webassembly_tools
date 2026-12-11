@@ -218,6 +218,21 @@ est ajusté pour que le sprite reste à sa place.
 C'est un effet de relief, pas une vraie 3D : la vue reste celle des sprites d'origine (on ne peut pas tourner un
 personnage). Pour une transformation plus profonde, voir `generer_planche` avec Gemini.
 
+#### Aperçu en jeu
+
+Le bouton **🎮** (sous chaque image, dans l'aperçu agrandi, dans l'éditeur, ou en cliquant sur un aperçu de la
+fenêtre « Relief 3D sur la sélection ») montre l'image **comme le jeu la dessine**, original et version modifiée côte
+à côte :
+
+- la **couleur du joueur** choisi (bleu, jaune, rouge, violet, noir, vert, blanc) est appliquée comme dans
+  Return to the Roots : le gris des pixels « joueur » multiplié par la couleur du joueur ;
+- l'**ombre** du sprite (l'image suivante du fichier quand c'est une ombre : bâtiments, arbres…) en noir à 25 % ;
+- le sprite est posé sur son **point d'origine**, sur un **terrain** au choix (prairie, steppe, désert, neige…,
+  approximatif) ;
+- taille **réelle** (×1) ou agrandie, et **animation** de cette image et des suivantes du fichier.
+
+Depuis l'éditeur, l'aperçu montre l'état en cours, y compris un relief 3D en train d'être réglé.
+
 #### Avec un autre logiciel
 
 Retouchez les PNG du pack (en gardant leur nom), puis **Importer un pack retouché…**. L'outil compare chaque image
@@ -472,6 +487,7 @@ Autres versions des bibliothèques : `LIBSIEDLER2_REF=master LIBUTIL_REF=master 
 | `worker.js` | Worker qui exécute le module WebAssembly |
 | `sheets.js` | Planches de sprites (export, réimport) |
 | `relief.js`, `relief-ui.js` | Relief 3D isométrique |
+| `ingame.js` | Aperçu en jeu |
 | `bridge.js`, `mcp-server.mjs` | Pont et serveur MCP pour les assistants IA |
 | `s2extract.js`, `s2extract.wasm` | L'extracteur (~400 Ko) |
 | `VERSION.txt` | Versions compilées |
@@ -517,6 +533,7 @@ web/editor.js             Éditeur d'images
 web/zip.js, store.js      Lecture/écriture .zip, modifications gardées dans le navigateur (IndexedDB)
 web/worker.js             Worker qui exécute le module WebAssembly
 web/relief.js, relief-ui.js  Relief 3D isométrique (moteur, fenêtre « sur la sélection »)
+web/ingame.js             Aperçu en jeu (couleur du joueur, ombre, terrain, animation)
 web/sheets.js             Planches de sprites : export PNG + JSON, réimport d'une planche redessinée
 web/bridge.js             Pont entre la page et le serveur MCP (exécute les outils de l'assistant)
 mcp/server.mjs            Serveur MCP (Node.js, sans dépendance) : outils, page sur 127.0.0.1, API Gemini

@@ -21,9 +21,12 @@
     box.textContent = '';
     if (!samples.length) { box.innerHTML = '<p class="small">Aucune image concernée dans le fichier affiché. Ouvrez un fichier de sprites (personnages, bâtiments…) dans la liste pour voir un aperçu.</p>'; return; }
     for (const s of samples) {
-      const pair = document.createElement('div'); pair.className = 'relief-pair checker';
+      const pair = document.createElement('button'); pair.type = 'button'; pair.className = 'relief-pair checker';
+      pair.title = 'Aperçu en jeu avec ces réglages';
       const after = S2Relief.apply(s.img, s.pal, s.type, params);
       pair.append(drawImg(s.img, 96), drawImg(after, 96));
+      const p = Object.assign({}, params);
+      pair.addEventListener('click', () => S2InGame.open({ entry: s.entry, info: s.info, rel: s.rel, transform: (img, rel, type, pal) => S2Relief.apply(img, pal, type, p) }));
       box.appendChild(pair);
     }
   }
@@ -68,33 +71,55 @@
     let done = 0, images = 0;
     const skipped = {};
     const fromOrig = $('relief-from-orig').checked;
+    const t0 = performance.now();
+    const status = () => {
+      const s = (performance.now() - t0) / 1000;
+      $('relief-status').textContent = 'Relief 3D… ' + done + ' / ' + files.length + ' fichiers, ' + images + ' images (' + Math.round(images / Math.max(0.1, s)) + ' images/s)';
+    };
+    // Extraction of the next file runs in a worker while this one is processed
+    let nextInfo = files.length ? a.infoOf(files[0]).catch(() => null) : null;
     try {
-      for (const entry of files) {
+      for (let f = 0; f < files.length; f++) {
         if (cancelled) break;
-        let info;
-        try { info = await a.infoOf(entry); } catch (e) { done++; continue; }
-        for (const [rel, x] of info.assets) {
-          if (cancelled) break;
-          const img = await a.imageOf(entry, info, rel, fromOrig);
-          const why = S2Relief.skipReason(rel, x.meta.type, img, skipOpts());
-          if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }
-          const out = S2Relief.apply(img, await a.paletteOf(info, rel), x.meta.type, params);
-          await a.saveEdit(entry, info, rel, out, { quiet: true });
-          images++;
-          if (images % 50 === 0) {
-            $('relief-status').textContent = 'Relief 3D… ' + done + ' / ' + files.length + ' fichiers, ' + images + ' images';
-            await new Promise(r => setTimeout(r, 0));
+        const entry = files[f];
+        const info = await nextInfo;
+        nextInfo = f + 1 < files.length ? a.infoOf(files[f + 1]).catch(() => null) : null;
+        if (!info) { done++; continue; }
+        const batch = { put: [], removed: [] };
+        const list = Array.from(info.assets.entries());
+        // Images are decoded 32 at a time (the browser decodes them in parallel), then processed
+        for (let k = 0; k < list.length && !cancelled; k += 32) {
+          const chunk = list.slice(k, k + 32);
+          const decoded = await Promise.all(chunk.map(async ([rel]) => {
+            const orig = await a.imageOf(entry, info, rel, true);
+            return { orig, img: fromOrig ? orig : await a.imageOf(entry, info, rel, false) };
+          }));
+          for (let c = 0; c < chunk.length; c++) {
+            const [rel, x] = chunk[c], { orig, img } = decoded[c];
+            const why = S2Relief.skipReason(rel, x.meta.type, img, skipOpts());
+            if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }
+            const out = S2Relief.apply(img, await a.paletteOf(info, rel), x.meta.type, params);
+            await a.saveEdit(entry, info, rel, out, { batch, original: orig });
+            images++;
           }
+          status();
+          await new Promise(r => setTimeout(r, 0));
         }
+        await a.EditStore.putMany(batch.put, batch.removed); // one database transaction per file
         done++;
         $('relief-progress').value = Math.round(100 * done / files.length);
         $('relief-status').textContent = 'Relief 3D… ' + done + ' / ' + files.length + ' fichiers, ' + images + ' images';
       }
+    } catch (e) {
+      $('relief-status').textContent = 'Erreur : ' + ((e && e.message) || e) + ' (' + images + ' images traitées)';
+      console.error(e);
+      cancelled = true;
     } finally {
       running = false;
       $('relief-apply').disabled = false; $('relief-stop').hidden = true;
       await a.refresh();
     }
+    if (/^Erreur/.test($('relief-status').textContent)) return;
     $('relief-status').textContent = (cancelled ? 'Arrêté : ' : 'Terminé : ') + images + ' images en relief dans ' + done + ' fichiers'
       + (Object.keys(skipped).length ? ' (inchangées : ' + Object.entries(skipped).map(([k, v]) => v + ' ' + k + (v > 1 ? 's' : '')).join(', ') + ')' : '') + '. « Exporter pour le jeu » les convertit ; ↺ dans « Images modifiées » pour revenir en arrière.';
   }
