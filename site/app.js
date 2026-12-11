@@ -375,6 +375,7 @@
     const can = readyCount > 0 && sel.length > 0 && !batchRunning;
     $('zip').disabled = !can;
     $('sheets').disabled = !can;
+    $('relief-open').disabled = !can;
     $('to-dir').hidden = !window.showDirectoryPicker;
     $('to-dir').disabled = !can;
     $('export-game').disabled = readyCount === 0 || batchRunning || !EditStore.size;
@@ -1147,6 +1148,7 @@
     get ready() { return readyCount > 0; },
     get entries() { return entries; },
     get paletteName() { return $('palette').value || 'PAL5 intégrée'; },
+    get current() { return current; },
     categories: S2_CATEGORIES, catById, findEntry, infoOf, assetOf, paletteOf, imageOf, saveEdit, removeEdit,
     buildGamePack, gameReadme: GAME_README, decodePng, encodePng, EditStore,
     show: entry => preview(entry),

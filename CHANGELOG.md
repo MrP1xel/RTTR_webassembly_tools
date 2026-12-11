@@ -3,6 +3,18 @@
 Toutes les évolutions notables de RTTR WebAssembly Tools. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.5] — 2026-12-11 — Relief 3D
+
+### Ajouté
+- **Relief 3D isométrique** en gardant le pixel art : volume calculé à partir de la silhouette et de la clarté des
+  couleurs, lumière directionnelle réglable, ombre dans les creux, reflets, épaisseur isométrique façon voxel
+  (1 à 4 px), contour ; palette du jeu respectée, couleur du joueur conservée en 4 teintes ; origine ajustée
+  quand l'image grandit.
+- Dans l'éditeur : bouton **✨ Relief 3D…** avec aperçu en direct, annulable.
+- **✨ Relief 3D sur la sélection…** : aperçu avant / après, application à tous les fichiers cochés ; polices,
+  ombres et images sans transparence laissées de côté par défaut.
+- Outil MCP `effet_3d` (serveur MCP 1.2).
+
 ## [1.4.1] — 2026-12-11
 
 ### Corrigé

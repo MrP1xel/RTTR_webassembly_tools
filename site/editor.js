@@ -21,6 +21,7 @@ const S2Editor = (() => {
   const $ = id => document.getElementById(id);
 
   let st = null; // current session
+  let lastReliefParams = null; // relief settings of the last apply, reused next time
 
   // ---------------------------------------------------------------------------------------------------------------
   // Colors
@@ -111,7 +112,8 @@ const S2Editor = (() => {
     st.dirty = true;
     updateHistoryButtons();
   }
-  function undo() { if (st.undo.length) { st.redo.push(snapshot()); restore(st.undo.pop()); updateHistoryButtons(); } }
+  function undo() {
+    if (st.relief) { closeRelief(false); return; } if (st.undo.length) { st.redo.push(snapshot()); restore(st.undo.pop()); updateHistoryButtons(); } }
   function redo() { if (st.redo.length) { st.undo.push(snapshot()); restore(st.redo.pop()); updateHistoryButtons(); } }
   function updateHistoryButtons() { $('ed-undo').disabled = !st.undo.length; $('ed-redo').disabled = !st.redo.length; }
 
@@ -224,7 +226,7 @@ const S2Editor = (() => {
   }
 
   function onDown(ev) {
-    if (ev.button !== 0) return;
+    if (ev.button !== 0 || st.relief) return; // no drawing on the relief preview
     ev.preventDefault();
     $('ed-canvas').setPointerCapture(ev.pointerId);
     const [x, y] = cellAt(ev);
@@ -333,8 +335,44 @@ const S2Editor = (() => {
     return c.convertToBlob({ type: 'image/png' });
   }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // Relief 3D (relief.js): live preview on the canvas, applied as one undoable step
+  function openRelief() {
+    if (st.relief) return;
+    st.relief = { base: snapshot(), params: Object.assign({}, S2Relief.DEFAULTS, lastReliefParams || {}) };
+    $('ed-palette-box').hidden = true;
+    $('ed-relief').hidden = false;
+    const preview = params => {
+      st.relief.params = params;
+      const b = st.relief.base;
+      const r = S2Relief.apply({ w: b.w, h: b.h, nx: b.nx, ny: b.ny, rgba: b.data }, st.palette, st.type, params);
+      st.w = r.w; st.h = r.h; st.nx = r.nx; st.ny = r.ny; st.data = new Uint8ClampedArray(r.rgba);
+      syncInputs(); render();
+    };
+    S2Relief.form($('ed-relief-form'), st.relief.params, preview);
+    preview(st.relief.params);
+    if (st.type === 'bitmap_shadow') flash('Les ombres ne changent pas : seule leur forme compte.');
+  }
+  function closeRelief(apply) {
+    if (!st || !st.relief) return;
+    const base = st.relief.base;
+    if (apply) {
+      st.undo.push(base);
+      if (st.undo.length > 100) st.undo.shift();
+      st.redo = [];
+      st.dirty = true;
+      lastReliefParams = st.relief.params;
+      updateHistoryButtons();
+    } else restore(base);
+    st.relief = null;
+    $('ed-relief').hidden = true;
+    $('ed-palette-box').hidden = false;
+    render();
+  }
+
   function close(force) {
     if (!st) return;
+    if (st.relief) closeRelief(false);
     // Unsaved changes: the first click asks, a second click within 4 s closes (no blocking dialog)
     if (!force && st.dirty && !st.confirmClose) {
       st.confirmClose = true;
@@ -435,8 +473,12 @@ const S2Editor = (() => {
       st.data = new Uint8ClampedArray(st.original.rgba);
       syncInputs(); render();
     });
+    $('ed-relief-open').addEventListener('click', openRelief);
+    $('ed-relief-apply').addEventListener('click', () => closeRelief(true));
+    $('ed-relief-cancel').addEventListener('click', () => closeRelief(false));
     $('ed-cancel').addEventListener('click', () => close());
     $('ed-save').addEventListener('click', async () => {
+      if (st.relief) closeRelief(true);
       const o = st.original;
       const unchanged = o && o.w === st.w && o.h === st.h && o.nx === st.nx && o.ny === st.ny
         && st.data.every((v, i) => v === o.rgba[i]);
@@ -461,6 +503,8 @@ const S2Editor = (() => {
         src: document.createElement('canvas'), snapCache: new Map(), drag: null,
       };
       resetClose();
+      $('ed-relief').hidden = true;
+      $('ed-palette-box').hidden = false;
       $('ed-title').textContent = opts.title;
       $('ed-type').textContent = {
         bitmap_player: 'Image avec couleur du joueur', bitmap_shadow: 'Ombre', bitmap_rle: 'Image (RLE)', bitmap: 'Image',

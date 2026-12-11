@@ -70,6 +70,7 @@
           <span class="group-title">2. Retoucher</span>
           <span class="small">Bouton ✎ sur une image, ou :</span>
           <label class="btn" for="import-pack">Importer un pack retouché…<input id="import-pack" type="file" accept=".zip,application/zip"></label>
+          <button id="relief-open" disabled title="Volume, lumière et épaisseur isométrique sur toutes les images des fichiers cochés">✨ Relief 3D sur la sélection…</button>
           <label class="btn" for="import-sheets">Importer des planches…<input id="import-sheets" type="file" multiple accept=".zip,.png,.json,application/zip,image/png,application/json"></label>
         </div>
         <div class="action-group">
@@ -111,6 +112,35 @@
   </div>
 </div>
 
+<!-- Relief 3D on the selection -->
+<div id="relief-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="relief-title">
+  <div class="box relief-box">
+    <h2 id="relief-title">✨ Relief 3D sur la sélection</h2>
+    <p class="small">Donne du volume, de la lumière et une épaisseur isométrique aux images, en gardant le pixel art et la palette du jeu.
+      Les ombres ne changent pas. Chaque image devient une modification (annulable).</p>
+    <div class="relief-cols">
+      <div id="relief-form"></div>
+      <div>
+        <div class="small">Aperçu : avant / après — <span id="relief-sample-name"></span></div>
+        <div id="relief-preview" class="relief-preview"></div>
+      </div>
+    </div>
+    <div class="row small">
+      <label><input type="checkbox" id="relief-from-orig" checked> Partir des images d'origine (sinon : des images déjà modifiées)</label>
+      <label title="Une épaisseur ou un contour élargit les caractères et décale le texte"><input type="checkbox" id="relief-fonts"> Inclure les polices</label>
+      <label title="Écrans, textures : l'image entière forme un seul bloc"><input type="checkbox" id="relief-opaque"> Inclure les images sans transparence</label>
+    </div>
+    <progress id="relief-progress" max="100" value="0"></progress>
+    <div id="relief-status" class="small" role="status"></div>
+    <div class="row">
+      <span id="relief-count" class="small"></span>
+      <button id="relief-stop" hidden>Arrêter</button>
+      <button id="relief-close" style="margin-left:auto">Fermer</button>
+      <button id="relief-apply" class="primary">Appliquer à la sélection</button>
+    </div>
+  </div>
+</div>
+
 <!-- Editor -->
 <div id="editor" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="ed-title">
   <div class="ed-box">
@@ -141,9 +171,20 @@
       </div>
       <div class="ed-wrap checker" id="ed-wrap"><canvas id="ed-canvas"></canvas></div>
       <div class="ed-right">
+        <div id="ed-relief" class="relief-panel" hidden>
+          <h3>✨ Relief 3D</h3>
+          <p class="small">Volume, lumière et épaisseur isométrique, en gardant le pixel art et la palette du jeu.</p>
+          <div id="ed-relief-form"></div>
+          <div class="row">
+            <button id="ed-relief-cancel" class="mini">Annuler</button>
+            <button id="ed-relief-apply" class="mini primary">Appliquer</button>
+          </div>
+        </div>
+        <div id="ed-palette-box">
         <div class="ed-current-row"><span id="ed-current" class="sw big"></span><span id="ed-current-label" class="small"></span></div>
         <div id="ed-palette" class="ed-palette"></div>
         <p id="ed-palette-note" class="small"></p>
+        </div>
       </div>
     </div>
     <div class="ed-foot">
@@ -157,6 +198,7 @@
       <label class="btn mini" for="ed-import">Importer un PNG…<input id="ed-import" type="file" accept="image/*"></label>
       <button id="ed-download" class="mini">Télécharger le PNG</button>
       <button id="ed-original" class="mini">Image d'origine</button>
+      <button id="ed-relief-open" class="mini" title="Donner du volume et de la lumière à l'image">✨ Relief 3D…</button>
       <span class="grow"></span>
       <button id="ed-cancel">Fermer</button>
       <button id="ed-save" class="primary">Enregistrer</button>
@@ -171,5 +213,7 @@
 <script src="app.js"></script>
 <script src="bridge.js"></script>
 <script src="sheets.js"></script>
+<script src="relief.js"></script>
+<script src="relief-ui.js"></script>
 </body>
 </html>

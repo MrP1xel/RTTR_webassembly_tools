@@ -190,6 +190,34 @@ format du jeu sans perte :
 - les couleurs de la palette de l'image (celle de l'écran pour un `.LBM`) ;
 - pour une **ombre**, seulement *Ombre* et *Transparent* : seule la forme compte.
 
+#### Relief 3D isométrique
+
+Donne aux sprites d'origine du **volume et de la lumière en gardant le pixel art**, sans IA :
+
+| Réglage | Effet |
+|---|---|
+| Profondeur, arrondi des bords | Bombé du volume, calculé à partir de la silhouette |
+| Relief des détails | Les couleurs claires ressortent, les sombres se creusent |
+| Direction et hauteur de la lumière | Lumière directionnelle (135° = haut gauche, comme dans le jeu) |
+| Intensité, lumière ambiante | Force du modelé |
+| Ombre dans les creux, reflets | Occlusion ambiante et petits reflets sur les bosses |
+| Épaisseur isométrique | 1 à 4 pixels de faces latérales assombries en bas à droite, façon voxel |
+| Contour sombre | Contour d'un pixel autour du sprite |
+
+Le résultat est ramené à la palette du jeu ; les pixels de couleur du joueur restent couleur du joueur (la lumière
+choisit une teinte plus claire ou plus foncée). Une épaisseur ou un contour agrandit l'image ; le point d'origine
+est ajusté pour que le sprite reste à sa place.
+
+- **Sur une image** : bouton **✨ Relief 3D…** dans l'éditeur, avec aperçu en direct ; **Appliquer** s'annule avec
+  Ctrl+Z.
+- **Sur la sélection** : bouton **✨ Relief 3D sur la sélection…** : mêmes réglages, aperçu avant / après sur le
+  fichier affiché, puis application à toutes les images des fichiers cochés. Par défaut, il part des images
+  d'origine et laisse de côté les ombres, les **polices** (une épaisseur décalerait le texte) et les **images
+  sans transparence** (écrans, textures) ; des cases permettent de les inclure.
+
+C'est un effet de relief, pas une vraie 3D : la vue reste celle des sprites d'origine (on ne peut pas tourner un
+personnage). Pour une transformation plus profonde, voir `generer_planche` avec Gemini.
+
 #### Avec un autre logiciel
 
 Retouchez les PNG du pack (en gardant leur nom), puis **Importer un pack retouché…**. L'outil compare chaque image
@@ -322,6 +350,7 @@ entre elles. `exporter_planches` + `importer_planche` permettent aussi de passer
 | `exporter_planches` | Planches de sprites (PNG + JSON) d'un fichier, d'une catégorie ou de tout, écrites sur le disque, avec un aperçu de la première |
 | `importer_planche` | Réimporte une planche redessinée (même agrandie ou déformée) : chaque case devient une modification |
 | `generer_planche` | Fait redessiner par Gemini toute une planche d'un fichier (16 images par défaut, 64 au plus) selon une consigne, puis la réimporte : plus cohérent pour une animation ou une série |
+| `effet_3d` | Relief 3D isométrique (volume, lumière, épaisseur, contour) sur une image ou un fichier entier |
 | `dessiner_image` | Dessine en pixel art : une grille de caractères et une légende (`a=37`, `b=#ff8800`, `.=transparent`, `P=joueur2`) ; remplace l'image ou dessine par-dessus à une position |
 | `annuler_modification` | Remet une image à l'original |
 | `lister_modifications` | Toutes les images modifiées |
@@ -442,6 +471,7 @@ Autres versions des bibliothèques : `LIBSIEDLER2_REF=master LIBUTIL_REF=master 
 | `editor.js`, `categories.js`, `zip.js`, `store.js` | Éditeur, classement, lecture/écriture .zip, stockage des modifications |
 | `worker.js` | Worker qui exécute le module WebAssembly |
 | `sheets.js` | Planches de sprites (export, réimport) |
+| `relief.js`, `relief-ui.js` | Relief 3D isométrique |
 | `bridge.js`, `mcp-server.mjs` | Pont et serveur MCP pour les assistants IA |
 | `s2extract.js`, `s2extract.wasm` | L'extracteur (~400 Ko) |
 | `VERSION.txt` | Versions compilées |
@@ -486,6 +516,7 @@ web/categories.js         Classement des fichiers du jeu par catégorie
 web/editor.js             Éditeur d'images
 web/zip.js, store.js      Lecture/écriture .zip, modifications gardées dans le navigateur (IndexedDB)
 web/worker.js             Worker qui exécute le module WebAssembly
+web/relief.js, relief-ui.js  Relief 3D isométrique (moteur, fenêtre « sur la sélection »)
 web/sheets.js             Planches de sprites : export PNG + JSON, réimport d'une planche redessinée
 web/bridge.js             Pont entre la page et le serveur MCP (exécute les outils de l'assistant)
 mcp/server.mjs            Serveur MCP (Node.js, sans dépendance) : outils, page sur 127.0.0.1, API Gemini

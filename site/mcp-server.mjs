@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const log = (...a) => process.stderr.write('[s2-atelier] ' + a.join(' ') + '\n');
 
@@ -414,6 +414,32 @@ const TOOLS = [
     },
   },
   {
+    name: 'effet_3d',
+    description: 'Donne aux images d\'origine un relief 3D isométrique en gardant le pixel art : volume arrondi, lumière directionnelle, ombre dans les creux, reflets, '
+      + 'épaisseur isométrique façon voxel, contour. Sur une image, ou sur toutes les images d\'un fichier si « image » est omis. Les couleurs restent celles de la palette du jeu.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fichier: FICHIER,
+        image: { type: 'string', description: 'Identifiant d\'une image (facultatif : sans, tout le fichier)' },
+        profondeur: { type: 'number', description: 'Bombé du volume, 0 à 3 (1 par défaut)' },
+        arrondi: { type: 'number', description: 'Arrondi des bords en pixels, 1 à 8 (3)' },
+        detail: { type: 'number', description: 'Relief des détails selon la clarté des couleurs, 0 à 1.5 (0.5)' },
+        angle: { type: 'number', description: 'Direction de la lumière en degrés, 135 = haut gauche (135)' },
+        elevation: { type: 'number', description: 'Hauteur de la lumière en degrés, 10 à 80 (40)' },
+        intensite: { type: 'number', description: 'Intensité de l\'éclairage, 0 à 1.5 (0.8)' },
+        ambiance: { type: 'number', description: 'Lumière ambiante, 0 à 1 (0.35)' },
+        occlusion: { type: 'number', description: 'Ombre dans les creux, 0 à 1.5 (0.6)' },
+        brillance: { type: 'number', description: 'Reflets, 0 à 1 (0.25)' },
+        epaisseur: { type: 'integer', description: 'Épaisseur isométrique en pixels vers le bas à droite, 0 à 4 (0)' },
+        contour: { type: 'boolean', description: 'Contour sombre autour du sprite' },
+        depuis_modifications: { type: 'boolean', description: 'true : partir des images déjà modifiées au lieu des originales' },
+        inclure_tout: { type: 'boolean', description: 'Pour un fichier entier : traiter aussi les caractères de police et les images sans transparence (ignorés par défaut)' },
+      },
+      required: ['fichier'],
+    },
+  },
+  {
     name: 'annuler_modification',
     description: 'Remet une image à son état d\'origine (supprime sa modification).',
     inputSchema: { type: 'object', properties: { fichier: FICHIER, image: IMAGE }, required: ['fichier', 'image'] },
@@ -517,6 +543,7 @@ const handlers = {
   annuler_modification: a => page('annuler_modification', a).then(pageResult),
   lister_modifications: a => page('lister_modifications', a).then(pageResult),
   ouvrir_dans_editeur: a => page('ouvrir_dans_editeur', a).then(pageResult),
+  effet_3d: a => page('effet_3d', a, 600000).then(pageResult),
 
   async importer_image(a) {
     const data = await readImageArg(a);

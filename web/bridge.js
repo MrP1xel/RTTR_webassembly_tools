@@ -522,6 +522,39 @@
       };
     },
 
+    /** Relief 3D (relief.js) on one image, or on all the images of a file */
+    async effet_3d(args) {
+      const r = await resolve(args);
+      const params = {};
+      for (const d of S2Relief.PARAMS) if (args[d.k] !== undefined && args[d.k] !== null) params[d.k] = +args[d.k];
+      if (args.contour !== undefined) params.contour = !!args.contour;
+      const targets = args.image !== undefined && args.image !== null && args.image !== ''
+        ? [r.a.assetOf(r.entry, r.info, args.image)] : Array.from(r.info.assets.entries()).map(([rel, asset]) => ({ rel, asset }));
+      const items = [];
+      const skipped = {};
+      const single = targets.length === 1 && args.image !== undefined && args.image !== null && args.image !== '';
+      for (const { rel, asset } of targets) {
+        const img = await r.a.imageOf(r.entry, r.info, rel, !args.depuis_modifications);
+        // A single image is processed as asked; for a whole file, skip fonts and full images unless inclure_tout
+        const why = S2Relief.skipReason(rel, asset.meta.type, img, single || args.inclure_tout ? { polices: true, pleines: true } : {});
+        if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }
+        const out = S2Relief.apply(img, await r.a.paletteOf(r.info, rel), asset.meta.type, params);
+        await r.a.saveEdit(r.entry, r.info, rel, out, { quiet: true });
+        items.push({ entry: r.entry, info: r.info, rel, asset, img: out });
+      }
+      await r.a.refresh();
+      r.a.show(r.entry);
+      activity('Relief 3D : ' + r.entry.path + ' (' + items.length + ' images)');
+      const skippedText = Object.keys(skipped).length ? ' (inchangées : ' + Object.entries(skipped).map(([k, v]) => v + ' ' + k).join(', ') + ' ; inclure_tout=true pour les polices et images pleines)' : '';
+      if (!items.length) return { text: 'Aucune image traitée' + skippedText + '.' };
+      const view = items.length === 1 ? (await viewPng(items[0].img, 384)).png : (await S2Sheets.draw(items.slice(0, 48), { zoom: 0, maxSide: 768, background: '#3a3125' })).png;
+      return {
+        text: 'Relief 3D appliqué à ' + items.length + ' images de ' + r.entry.path + skippedText
+          + '. Réglages : ' + JSON.stringify(Object.assign({}, S2Relief.DEFAULTS, params)) + '. Aperçu ci-joint' + (items.length > 48 ? ' (48 premières)' : '') + '.',
+        images: [b64(view)],
+      };
+    },
+
     async ouvrir_dans_editeur(args) {
       const r = await resolveAsset(args);
       await r.a.openEditor(r.entry, r.rel);
