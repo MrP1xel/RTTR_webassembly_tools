@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atelier d'assets Settlers II</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Atelier d'assets Settlers II</h1>
+    <p class="sub">Extraire, classer, retoucher les images du jeu original et créer un pack pour Return to the Roots, dans votre navigateur</p>
+    <a href="https://github.com/MrP1xel/RTTR_webassembly_tools">Code source</a>
+  </header>
+
+  <section id="drop" class="panel">
+    <p>Choisissez le dossier d'installation de <strong>Settlers II</strong> (celui qui contient <code>DATA</code> et <code>GFX</code>), ou seulement quelques fichiers
+      (<code>.LST</code>, <code>.BOB</code>, <code>.IDX</code>/<code>.DAT</code>, <code>.BBM</code>, <code>.LBM</code>, <code>.SWD</code>/<code>.WLD</code>, <code>.ENG</code>/<code>.GER</code>…).</p>
+    <p class="small">Vous pouvez aussi les glisser ici. Tout reste sur votre ordinateur : rien n'est envoyé.</p>
+    <div class="row center">
+      <label class="btn primary" for="pick-dir">Choisir le dossier…<input id="pick-dir" type="file" webkitdirectory directory multiple></label>
+      <label class="btn" for="pick-files">Choisir des fichiers…<input id="pick-files" type="file" multiple></label>
+      <button id="demo" hidden>Essayer avec des fichiers d'exemple</button>
+    </div>
+    <div id="status" role="status">Chargement de l'extracteur…</div>
+  </section>
+
+  <div id="main" hidden>
+    <aside class="panel" id="side">
+      <input id="filter" type="search" placeholder="Filtrer (ex. JOBS, romains, .LBM)" aria-label="Filtrer les fichiers">
+      <div class="row small" style="margin-bottom:6px">
+        <span id="count"></span>
+        <button id="sel-all" class="mini">Tout</button>
+        <button id="sel-none" class="mini">Aucun</button>
+      </div>
+      <button id="show-edits" class="file edits-link" type="button" hidden></button>
+      <div id="list"></div>
+    </aside>
+
+    <section class="panel" id="content">
+      <div id="ai-bar" class="ai-bar" hidden>
+        <span id="ai-state"></span>
+        <details><summary class="small">Actions de l'assistant</summary><ul id="ai-log"></ul></details>
+      </div>
+      <div class="toolbar">
+        <label class="opt">Palette <select id="palette"></select></label>
+        <label class="opt"><input type="checkbox" id="opt-mask"> Masques couleur joueur</label>
+        <label class="opt"><input type="checkbox" id="opt-shadow"> Ombres brutes</label>
+      </div>
+
+      <div class="actions">
+        <div class="action-group">
+          <span class="group-title">1. Extraire</span>
+          <button id="zip" class="primary" disabled title="Toutes les images des fichiers cochés, classées par catégorie, avec pack.json">Pack de la sélection (.zip)</button>
+          <button id="to-dir" hidden disabled title="Écrit le pack directement dans un dossier (Chrome, Edge)">Dans un dossier…</button>
+          <button id="sheets" disabled title="Les images des fichiers cochés sur des planches de sprites (.png + .json), à redessiner à la main ou par une IA">Planches de sprites (.zip)</button>
+          <details class="sheet-opts">
+            <summary class="small">Options des planches</summary>
+            <div class="row small">
+              <label>Images par planche <select id="sheet-per"><option value="16">16</option><option value="36">36</option><option value="64" selected>64</option><option value="100">100</option><option value="256">256</option><option value="0">toutes</option></select></label>
+              <label>Regrouper <select id="sheet-group"><option value="fichier" selected>par fichier</option><option value="tout">tout ensemble</option></select></label>
+              <label>Zoom <select id="sheet-zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select></label>
+              <label>Fond <select id="sheet-bg"><option value="#ff00ff" selected>magenta (pour une IA)</option><option value="transparent">transparent</option></select></label>
+              <label>Alignement <select id="sheet-align"><option value="origine" selected>point d'origine</option><option value="centre">centré en bas</option></select></label>
+            </div>
+          </details>
+        </div>
+        <div class="action-group">
+          <span class="group-title">2. Retoucher</span>
+          <span class="small">Bouton ✎ sur une image, ou :</span>
+          <label class="btn" for="import-pack">Importer un pack retouché…<input id="import-pack" type="file" accept=".zip,application/zip"></label>
+          <label class="btn" for="import-sheets">Importer des planches…<input id="import-sheets" type="file" multiple accept=".zip,.png,.json,application/zip,image/png,application/json"></label>
+        </div>
+        <div class="action-group">
+          <span class="group-title">3. Jouer</span>
+          <button id="export-game" class="primary" disabled title="Pack de remplacement (dossier LSTS) pour Return to the Roots">Exporter pour le jeu</button>
+        </div>
+        <button id="cancel" hidden>Annuler</button>
+      </div>
+
+      <div id="batch" hidden>
+        <progress id="progress" max="100" value="0"></progress>
+        <div id="batch-text" class="small"></div>
+        <details><summary class="small">Journal</summary><pre id="log"></pre></details>
+      </div>
+
+      <div id="preview-head" hidden>
+        <div>
+          <h2 id="preview-title"></h2>
+          <p id="preview-label" class="small"></p>
+        </div>
+        <button id="preview-zip">Ce fichier (.zip)</button>
+      </div>
+      <div id="gallery"><p class="empty">Choisissez un fichier dans la liste pour voir ses images, sons et textes.</p></div>
+    </section>
+  </div>
+</div>
+
+<!-- Image viewer -->
+<div id="viewer" class="modal" hidden role="dialog" aria-modal="true" aria-label="Aperçu">
+  <div class="box">
+    <div class="pic checker"><img id="viewer-img" alt=""></div>
+    <div class="meta" id="viewer-meta"></div>
+    <div class="row">
+      <label class="opt small">Zoom <select id="viewer-zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select></label>
+      <a id="viewer-dl" class="btn" download>Télécharger le PNG</a>
+      <button id="viewer-edit">✎ Modifier</button>
+      <button id="viewer-close" style="margin-left:auto">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Editor -->
+<div id="editor" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="ed-title">
+  <div class="ed-box">
+    <div class="ed-head">
+      <div><h2 id="ed-title"></h2><span id="ed-type" class="small"></span></div>
+      <span id="ed-info" class="small"></span>
+      <span id="ed-pos" class="small"></span>
+      <span id="ed-msg" class="small err" role="status"></span>
+    </div>
+    <div class="ed-body">
+      <div class="ed-left">
+        <div id="ed-tools" class="ed-tools" role="toolbar" aria-label="Outils"></div>
+        <label class="small">Taille <select id="ed-size"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option></select></label>
+        <div class="ed-tools">
+          <button id="ed-undo" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+          <button id="ed-redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+          <button id="ed-flip-h" title="Miroir horizontal" aria-label="Miroir horizontal">⇋</button>
+          <button id="ed-flip-v" title="Miroir vertical" aria-label="Miroir vertical">⇵</button>
+        </div>
+        <div class="ed-tools">
+          <button id="ed-zoom-out" title="Zoom arrière (-)" aria-label="Zoom arrière">−</button>
+          <button id="ed-zoom-in" title="Zoom avant (+)" aria-label="Zoom avant">+</button>
+          <button id="ed-zoom-fit" title="Ajuster" aria-label="Ajuster le zoom">⤢</button>
+        </div>
+        <label class="small">Zoom <input id="ed-zoom" type="number" min="1" max="32" value="4"></label>
+        <label class="small"><input type="checkbox" id="ed-grid" checked> Grille</label>
+        <label class="small"><input type="checkbox" id="ed-show-origin" checked> Origine</label>
+      </div>
+      <div class="ed-wrap checker" id="ed-wrap"><canvas id="ed-canvas"></canvas></div>
+      <div class="ed-right">
+        <div class="ed-current-row"><span id="ed-current" class="sw big"></span><span id="ed-current-label" class="small"></span></div>
+        <div id="ed-palette" class="ed-palette"></div>
+        <p id="ed-palette-note" class="small"></p>
+      </div>
+    </div>
+    <div class="ed-foot">
+      <label class="small">nx <input id="ed-nx" type="number"></label>
+      <label class="small">ny <input id="ed-ny" type="number"></label>
+      <span class="sep"></span>
+      <label class="small">L <input id="ed-w" type="number" min="1" max="2048"></label>
+      <label class="small">H <input id="ed-h" type="number" min="1" max="2048"></label>
+      <button id="ed-resize" class="mini">Redimensionner</button>
+      <span class="sep"></span>
+      <label class="btn mini" for="ed-import">Importer un PNG…<input id="ed-import" type="file" accept="image/*"></label>
+      <button id="ed-download" class="mini">Télécharger le PNG</button>
+      <button id="ed-original" class="mini">Image d'origine</button>
+      <span class="grow"></span>
+      <button id="ed-cancel">Fermer</button>
+      <button id="ed-save" class="primary">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script src="categories.js"></script>
+<script src="zip.js"></script>
+<script src="store.js"></script>
+<script src="editor.js"></script>
+<script src="app.js"></script>
+<script src="bridge.js"></script>
+<script src="sheets.js"></script>
+</body>
+</html>

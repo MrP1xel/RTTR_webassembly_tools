@@ -372,6 +372,31 @@ réglez `S2_GEMINI_MODEL`.
 
 ---
 
+## Récupérer la page prête à l'emploi (git)
+
+Le dossier **`site/`** du dépôt contient la page compilée (WebAssembly compris), mise à jour automatiquement par
+GitHub Actions à chaque modification. Pas besoin de compiler :
+
+```bash
+git clone https://github.com/MrP1xel/RTTR_webassembly_tools.git
+cd RTTR_webassembly_tools/site
+python3 -m http.server 8080
+```
+
+Sous Windows : `py -m http.server 8080`. Ouvrez ensuite <http://localhost:8080/>.
+
+Pour récupérer la dernière version :
+
+```bash
+cd RTTR_webassembly_tools
+git pull
+```
+
+puis rechargez la page avec Ctrl+F5. Vos images modifiées sont gardées dans le navigateur et ne sont pas touchées
+par la mise à jour. Le serveur MCP (facultatif) est aussi dans ce dossier : `site/mcp-server.mjs`.
+
+La même page est aussi dans la release `latest` (`s2extract-web.zip`).
+
 ## Compiler
 
 Linux (ou WSL sous Windows) :
@@ -451,6 +476,7 @@ work/build-native/s2extract --overrides DATA/BOBS/CARRIER.BOB images.txt LSTS/CA
 
 ```
 build.sh                  Compilation complète → dist/
+site/                     Page compilée, prête à servir (mise à jour par GitHub Actions)
 CHANGELOG.md              Journal des modifications
 extractor/s2extract.cpp   Extraction et reconversion au format du jeu (C++ / libsiedler2), appelées depuis JavaScript
 extractor/CMakeLists.txt  Compilation WebAssembly (ou native pour les tests)

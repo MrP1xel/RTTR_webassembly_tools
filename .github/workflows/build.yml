@@ -3,6 +3,7 @@
 # - on every push to main that changes the build
 # - manually (Actions tab -> "Build extractor" -> Run workflow)
 # The result is attached to each run (artifact "s2extract-web") and to the release "latest" (s2extract-web.zip).
+# On main, the compiled page is also committed to site/, so that "git pull" gives a ready-to-serve copy.
 # It is also published on GitHub Pages when Pages is enabled with the source "GitHub Actions".
 name: Build extractor
 
@@ -71,6 +72,21 @@ jobs:
           name: s2extract-web
           path: dist
           retention-days: 30
+
+      # site/ holds the compiled page in the repository, so that "git pull" is enough to get a ready-to-serve copy
+      - name: Update site/ (compiled page, for git pull)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          rm -rf site && mkdir site && cp -r dist/. site/
+          git add -A site
+          if git diff --cached --quiet; then echo "site/ is already up to date"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Update site/ (compiled page) for ${GITHUB_SHA::7}"
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull -q --rebase origin main
+          done
+          exit 1
 
       - name: Publish the "latest" release
         if: github.ref == 'refs/heads/main'
